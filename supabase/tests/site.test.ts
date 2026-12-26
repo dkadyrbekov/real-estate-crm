@@ -11,7 +11,7 @@ async function flat(db: SupabaseClient, complex: string, extra: Record<string, u
     p_id: null,
     p_data: {
       deal: "sale", district: "karatau", rooms: 2, price: 20_000_000, complex, landmark: "рядом с парком", street: "Тайнаяулица",
-      house: "15А", flat: "77", owner_phone: randomPhone(), owner_first_name: "Скрытый", final_price: 19_000_000, note: "секретно", ...extra,
+      house: "15А", flat: "77", features: ["balcony", "pledged"], owner_phone: randomPhone(), owner_first_name: "Скрытый", final_price: 19_000_000, note: "секретно", ...extra,
     },
   });
   if (error) throw error;
@@ -31,6 +31,8 @@ describe("публичный сайт", () => {
     const rows = await find(`${complex} ПАРКОМ`);
     expect(rows.map((o) => o.id)).toEqual([id]);
     for (const key of ["street", "agent_id", "is_shared", "status", "updated_by", "house", "flat", "final_price", "note"]) expect(rows[0]).not.toHaveProperty(key);
+    expect(rows[0]!.features).toEqual(["balcony"]);
+    expect((await guest().rpc("site_objects", { p_query: complex }).contains("features", ["pledged"])).data).toEqual([]);
     expect(JSON.stringify(rows)).not.toMatch(/Тайнаяулица|15А|Скрытый|19000000|секретно/);
     expect((await find(String(id))).map((o) => o.id)).toContain(id);
     for (const secret of ["тайнаяулица", "15А", "скрытый", "секретно"]) expect(await find(`${complex} ${secret}`), secret).toEqual([]);

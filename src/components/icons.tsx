@@ -12,6 +12,7 @@ const PATHS = {
   phone: <path d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z" />,
   edit: <path d="M4 20l1-5L16 4l4 4L9 19z" />,
   copy: <path d="M9 9h11v11H9zM5 15H4V4h11v1" />,
+  send: <path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" />,
   x: <path d="M6 6l12 12M18 6L6 18" />,
   next: <path d="M9 5l7 7-7 7" />,
   back: <path d="M15 5l-7 7 7 7" />,

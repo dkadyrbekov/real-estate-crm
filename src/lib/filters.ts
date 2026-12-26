@@ -78,3 +78,36 @@ export function countFilters(f: Filters): number {
   const rest = [f.district.length, f.rooms.length, f.features.length, f.not_first, f.not_last, f.complex, f.status, f.agent, f.period];
   return ranges + rest.filter(Boolean).length + Object.keys(f.select).length;
 }
+
+/** Поля формы → адрес, с той же проверкой, что и при открытии страницы. */
+export function readForm(data: FormData): ReturnType<typeof toQuery> {
+  const names = [...new Set(data.keys())];
+  return toQuery(parseFilters(Object.fromEntries(names.map((key) => [key, data.getAll(key).filter((v) => typeof v === "string" && v.trim() !== "") as string[]]))));
+}
+export const toUrl = (query: Record<string, string | string[]>) =>
+  new URLSearchParams(Object.entries(query).flatMap(([key, value]) => [value].flat().map((v) => [key, v]))).toString();
+
+/** Всё сброшено, остаются сделка, поиск и порядок. */
+export const noFilters = ({ deal, q, sort }: Filters): Filters => ({
+  deal, q, sort, district: [], rooms: [], features: [], min: {}, max: {}, not_first: false, not_last: false, complex: "", select: {},
+});
+
+type Chain = Record<"eq" | "gt" | "gte" | "lte" | "in" | "contains" | "ilike", (column: string, value: unknown) => Chain> & { or: (filters: string) => Chain };
+/** Условия, общие для CRM и сайта, к запросу PostgREST. */
+export function applyFilters<T>(to: T, f: Filters): T {
+  let query = (to as Chain).eq("deal", f.deal);
+  if (f.district.length) query = query.in("district", f.district);
+  if (f.rooms.length) query = query.or(`rooms.in.(${f.rooms.join()})${f.rooms.includes("4") ? ",rooms.gte.4" : ""}`);
+  if (f.features.length) query = query.contains("features", f.features);
+  for (const [key, value] of Object.entries(f.min)) query = query.gte(key, value);
+  for (const [key, value] of Object.entries(f.max)) query = query.lte(key, value);
+  for (const [key, value] of Object.entries(f.select)) query = query.eq(key, value);
+  if (f.not_first) query = query.gt("floor", 1);
+  if (f.not_last) query = query.eq("last_floor", false);
+  if (f.complex) query = query.ilike("complex", `%${f.complex.replace(/[\\%_*]/g, "\\$&")}%`);
+  return query as T;
+}
+/** Порядок: колонка и по возрастанию ли. */
+export const ORDER = {
+  new: ["created_at", false], cheap: ["price", true], dear: ["price", false], big: ["area", false],
+} as const satisfies Record<Sort, readonly [string, boolean]>;

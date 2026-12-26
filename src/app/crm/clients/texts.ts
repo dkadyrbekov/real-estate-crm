@@ -1,7 +1,7 @@
 import type { Dict } from "@/i18n";
 import { decimal, money } from "@/lib/object";
 import type { Client } from "@/lib/person";
-import { optionText } from "../objects/texts";
+import { optionText } from "@/lib/object-text";
 
 const or = (t: Dict, words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} ${t.clients.or} ${words.at(-1)}`);
 const words = (t: Dict, field: "district" | "renovation" | "furniture", keys: string[]) => keys.map((key) => optionText(t, field, key) ?? "");

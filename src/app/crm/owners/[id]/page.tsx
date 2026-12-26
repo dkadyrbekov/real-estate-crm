@@ -9,7 +9,7 @@ import { getOwner, ownerObjects } from "@/lib/people";
 import { fullName } from "@/lib/person";
 import { formatPhone } from "@/lib/phone";
 import { findOwner } from "../../objects/actions";
-import { statusText } from "../../objects/texts";
+import { statusText } from "@/lib/object-text";
 import { ObjectsTable, PersonTop } from "../../people-parts";
 import { whoSees } from "../who-sees";
 

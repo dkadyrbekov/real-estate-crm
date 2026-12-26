@@ -10,7 +10,7 @@ import { canEdit, getObject, listAgents, listObjects, SCOPES, type ObjectRow, ty
 import { formatPhone } from "@/lib/phone";
 import { photoUrl } from "@/lib/photo-url";
 import { FiltersForm } from "./filters-form";
-import { district, optionText, statusText, summary, whereText } from "./texts";
+import { district, optionText, statusText, summary, whereText } from "@/lib/object-text";
 
 const PAGE = 50;
 const MAX = 1000; // больше база за раз не отдаёт

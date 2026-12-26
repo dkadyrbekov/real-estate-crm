@@ -32,8 +32,9 @@ export function Avatar({ name, tone = "", size = 36 }: { name: string; tone?: ""
   return <span className={`ava ${tone}`} aria-hidden="true" style={{ width: size, height: size }}>{name[0]}</span>;
 }
 
-export function Photo({ src, alt, className = "cut s" }: { src: string; alt: string; className?: string }) {
+export function Photo({ src, alt, className = "cut s", first = false }: { src: string; alt: string; className?: string; first?: boolean }) {
+  // first: видно сразу при открытии страницы.
   // Фото уже сжато при загрузке, а оптимизация картинок Vercel на бесплатном тарифе считается поштучно.
   // eslint-disable-next-line @next/next/no-img-element
-  return <img className={className} src={src} alt={alt} loading="lazy" decoding="async" />;
+  return <img className={className} src={src} alt={alt} loading={first ? "eager" : "lazy"} decoding="async" />;
 }

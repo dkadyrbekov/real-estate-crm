@@ -6,7 +6,7 @@ import type { Dict } from "@/i18n";
 import { money } from "@/lib/object";
 import type { ObjectRow } from "@/lib/objects";
 import { photoUrl } from "@/lib/photo-url";
-import { summary, whereText } from "./objects/texts";
+import { summary, whereText } from "@/lib/object-text";
 
 // Общее для страниц хозяев и клиентов.
 
