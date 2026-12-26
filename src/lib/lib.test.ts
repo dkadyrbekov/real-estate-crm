@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deviceLabel } from "./device-label";
+import { emptyValues, leaks, parseObject, toValues, type Values } from "./object";
 import { authEmail, formatPhone, parsePhone } from "./phone";
 import { tempPassword } from "./temp-password";
 
@@ -30,4 +31,41 @@ describe("подпись устройства", () => {
 it("временный пароль не короче своего и каждый раз новый", () => {
   expect(tempPassword()).toMatch(/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
   expect(new Set(Array.from({ length: 50 }, tempPassword)).size).toBe(50);
+});
+
+describe("форма объекта", () => {
+  const filled = (patch: Partial<Values> = {}): Values => ({
+    ...emptyValues("sale"), district: "karatau", rooms: "2", price: "28 500 000", owner_phone: "8 700 000 45 67", ...patch,
+  });
+  it("обязательны район, комнаты, цена и хозяин", () => {
+    expect(parseObject(emptyValues("sale")).errors).toEqual({ district: "required", rooms: "required", price: "required", owner_phone: "required" });
+    expect(parseObject(filled()).errors).toEqual({});
+  });
+  it("понимает пробелы и запятые, пустое отдаёт как null", () => {
+    const { data } = parseObject(filled({ area: "57,5", lift: "no", house: " 15А " }));
+    expect(data).toMatchObject({ price: 28_500_000, area: 57.5, lift: false, house: "15А", owner_phone: "+77000004567", floor: null, complex: null });
+  });
+  it("ловит ошибки", () => {
+    const { errors } = parseObject(filled({ floor: "9", floors: "5", area: "много", rooms: "2,5", owner_phone2: "123", year: "18" }));
+    expect(errors).toEqual({ floor: "floor", area: "number", rooms: "number", owner_phone2: "phone", year: "number" });
+  });
+  it("поля продажи не уходят в аренду и наоборот", () => {
+    const rent = parseObject(filled({ deal: "rent", final_price: "ерунда", features: ["balcony"], appliances: ["tv", "pool"], deposit: "0" }));
+    expect(rent.errors).toEqual({});
+    expect(rent.data).toMatchObject({ deposit: 0, appliances: ["tv"] });
+    expect(rent.data).not.toHaveProperty("final_price");
+    expect(rent.data).not.toHaveProperty("features");
+  });
+  it("строка из базы возвращается в форму и обратно без потерь", () => {
+    const row = { deal: "sale", district: "abay", rooms: 3, price: 41_000_000, area: 84.5, ceiling: 2.75, lift: true, exchange: false, features: ["loggia"], owner_phone: "+77000004567", description: "Дом 1.5 этажа" };
+    expect(toValues(row)).toMatchObject({ area: "84,5", ceiling: "2,75", lift: "yes", exchange: "no", description: "Дом 1.5 этажа" });
+    expect(parseObject(toValues(row)).data).toMatchObject(row);
+  });
+  it.each([
+    ["ул. Байтурсынова, 14", true], ["Нурсат, дом 15А", true], ["звонить 8 700 123 45 67", true], ["пәтер 12", true],
+    ["мкр Нурсат", false], ["18-й микрорайон", false], ["Рядом акимат", false],
+  ])("адрес «%s»: похоже на номер дома %s", (text, leak) => expect(leaks(text, true)).toBe(leak));
+  it("описание с числами не похоже на адрес", () => {
+    expect(leaks("Светлая квартира 57 м², кухня 11 м², 4 этаж из 9. Ремонт 2024")).toBe(false);
+  });
 });

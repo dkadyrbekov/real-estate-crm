@@ -1,24 +1,7 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
+import { expect, test, type Page } from "@playwright/test";
+import { clearDatabase, DESKTOP, device, login, PHONE, shot } from "./helpers";
 
-const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
 const OWNER = { name: "Руслан Ахметов", phone: "+7 700 000 00 01", password: "vladelec-kvartala" };
-const PHONE = { width: 390, height: 844 };
-const shots = process.env.E2E_SHOTS;
-const shot = async (page: Page, name: string) => {
-  // На экране ничего не должно вылезать вбок.
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), name).toBeLessThanOrEqual(0);
-  if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
-};
-/** Новый контекст: другой браузер без cookies, то есть новое устройство. */
-const device = async (browser: Browser, viewport = PHONE) => (await browser.newContext({ viewport })).newPage();
-
-async function login(page: Page, phone: string, password: string) {
-  await page.goto("/login");
-  await page.getByLabel("Телефон").fill(phone);
-  await page.getByLabel("Пароль").fill(password);
-  await page.getByRole("button", { name: "Войти" }).click();
-}
 
 async function addStaff(page: Page, name: string, phone: string, admin = false) {
   await page.goto("/crm/staff/new");
@@ -35,16 +18,13 @@ async function firstPassword(page: Page, password: string) {
   await page.getByLabel("Новый пароль").fill(password);
   await page.getByLabel("Ещё раз").fill(password);
   await page.getByRole("button", { name: "Сохранить и войти" }).click();
-  await expect(page.getByRole("heading", { name: "Сменить пароль" }).or(page.getByRole("heading", { name: "Сотрудники" }))).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Объекты" })).toBeVisible();
 }
 
-test.beforeAll(async () => {
-  const { data } = await db.auth.admin.listUsers({ perPage: 1000 });
-  for (const user of data.users) await db.auth.admin.deleteUser(user.id);
-});
+test.beforeAll(clearDatabase);
 
 test("от ссылки владельца до лимита устройств и передачи владения", async ({ browser }) => {
-  const boss = await device(browser, { width: 1360, height: 860 });
+  const boss = await device(browser, DESKTOP);
 
   await test.step("чужая ссылка не создаёт владельца, настоящая создаёт", async () => {
     await boss.goto("/setup#chuzhaya");
@@ -61,7 +41,7 @@ test("от ссылки владельца до лимита устройств 
     await boss.goto("about:blank");
     await boss.goto("/setup#local-owner-setup");
     await fill();
-    await expect(boss.getByRole("heading", { name: "Сотрудники" })).toBeVisible();
+    await expect(boss.getByRole("heading", { name: "Объекты" })).toBeVisible();
   });
 
   const agentTemp = await test.step("владелец заводит агента", async () => {
@@ -91,7 +71,8 @@ test("от ссылки владельца до лимита устройств 
     await expect(laptop.getByText("Новый пароль совпадает со старым.")).toBeVisible();
     await firstPassword(laptop, "dinara-parol-1");
     await laptop.goto("/crm/staff");
-    await expect(laptop).toHaveURL(/\/crm\/account$/);
+    await expect(laptop).toHaveURL(/\/crm\/objects$/);
+    await laptop.goto("/crm/account");
     await shot(laptop, "account-phone");
   });
 
@@ -112,12 +93,13 @@ test("от ссылки владельца до лимита устройств 
     await boss.getByRole("link", { name: "Динара Омарова" }).click();
     await expect(boss.getByText("Занято 1 из 1")).toBeVisible();
     await shot(boss, "card-phone");
-    await boss.setViewportSize({ width: 1360, height: 860 });
+    await boss.setViewportSize(DESKTOP);
     await shot(boss, "card");
     await boss.getByRole("button", { name: "Добавить место" }).click();
     await expect(boss.getByText("Занято 1 из 2")).toBeVisible();
     await login(second, "+7 700 000 33 44", "dinara-parol-1");
-    await expect(second.getByRole("heading", { name: "Динара Омарова" })).toBeVisible();
+    await expect(second.getByRole("heading", { name: "Объекты" })).toBeVisible();
+    await second.goto("/crm/account");
   });
 
   await test.step("выход место не освобождает, с того же устройства можно войти снова", async () => {
@@ -127,7 +109,8 @@ test("от ссылки владельца до лимита устройств 
     await login(third, "+7 700 000 33 44", "dinara-parol-1");
     await expect(third.getByRole("heading", { name: "С этого устройства войти нельзя" })).toBeVisible();
     await login(laptop, "+7 700 000 33 44", "dinara-parol-1");
-    await expect(laptop.getByRole("heading", { name: "Динара Омарова" })).toBeVisible();
+    await expect(laptop.getByRole("heading", { name: "Объекты" })).toBeVisible();
+    await laptop.goto("/crm/account");
   });
 
   await test.step("удалённое устройство сразу теряет доступ", async () => {
@@ -152,6 +135,7 @@ test("от ссылки владельца до лимита устройств 
     await expect(second.getByText("Телефон или пароль не подходят.")).toBeVisible();
     await login(second, "+7 700 000 33 44", temp);
     await firstPassword(second, "dinara-parol-2");
+    await second.goto("/crm/account");
   });
 
   await test.step("сотрудник сам меняет пароль и остаётся в системе", async () => {
@@ -176,7 +160,7 @@ test("от ссылки владельца до лимита устройств 
     await expect(boss.getByText("Сохранено.")).toBeVisible();
     await second.getByRole("button", { name: "Выйти" }).click();
     await login(second, "+7 700 000 33 55", "dinara-parol-3");
-    await expect(second.getByRole("heading", { name: "Динара Омарова" })).toBeVisible();
+    await expect(second.getByRole("heading", { name: "Объекты" })).toBeVisible();
   });
 
   await test.step("передача владения", async () => {
@@ -197,10 +181,11 @@ test("от ссылки владельца до лимита устройств 
     await next.getByRole("button", { name: "Снять права администратора" }).click();
     await expect(next.getByRole("button", { name: "Сделать администратором" })).toBeVisible();
     await boss.goto("/crm/staff");
-    await expect(boss).toHaveURL(/\/crm\/account$/);
+    await expect(boss).toHaveURL(/\/crm\/objects$/);
   });
 
   await test.step("казахский", async () => {
+    await second.goto("/crm/account");
     await second.getByRole("button", { name: "Қазақша" }).click();
     await expect(second.getByRole("heading", { name: "Құпиясөзді өзгерту" })).toBeVisible();
     await shot(second, "account-kk");

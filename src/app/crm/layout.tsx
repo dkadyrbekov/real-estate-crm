@@ -8,6 +8,7 @@ export default async function CrmLayout({ children }: LayoutProps<"/crm">) {
   const me = await requireStaff();
   const t = await dict();
   const items = [
+    { href: "/crm/objects" as const, icon: "home" as const, label: t.nav.objects },
     ...(isAdmin(me) ? [{ href: "/crm/staff" as const, icon: "team" as const, label: t.nav.staff }] : []),
     { href: "/crm/account" as const, icon: "user" as const, label: t.nav.account },
   ];
