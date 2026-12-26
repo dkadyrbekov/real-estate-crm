@@ -90,7 +90,7 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
               {!gone && <a className="btn" href={`tel:${o.agent.phone}`}><Icon name="phone" />{t.object.call}</a>}
             </div>
           )}
-          {closed && <StatusSelect id={o.id} status={o.status} label={t.object.statusLabel} names={{ ...t.object.status, closed: t.object.status.closed[o.deal] }} />}
+          {closed && <StatusSelect key={o.status} id={o.id} status={o.status} label={t.object.statusLabel} names={{ ...t.object.status, closed: t.object.status.closed[o.deal] }} />}
           {o.status === "active" && (
             <div className="stack" style={{ gap: 8 }}>
               <a className="btn soft" target="_blank" rel="noreferrer" href={shareLink(t, o, site)}><Icon name="send" />{t.object.send}</a>
