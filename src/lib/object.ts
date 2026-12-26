@@ -24,6 +24,9 @@ export const LISTS = {
   tenants: ["children", "pets"],
 } as const;
 
+/** «В залоге» видят только сотрудники: гостю этого не отдаёт и база. */
+export const SITE_FEATURES = LISTS.features.filter((x) => x !== "pledged");
+
 const NUMBERS = {
   rooms: [1, 20, 0], floor: [-2, 100, 0], floors: [1, 100, 0], area: [5, 5000, 1], kitchen_area: [1, 500, 1],
   year: [1900, 2100, 0], ceiling: [2, 9, 2], price: [1000, 1e11, 0], deposit: [0, 1e11, 0], final_price: [1000, 1e11, 0],

@@ -3,10 +3,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { db, DESKTOP, device, login, PASSWORD, PEOPLE, PHONE, seedPeople, shot } from "./helpers";
 
 const FLATS: Record<string, unknown>[] = [
-  { rooms: 2, area: 57, floor: 4, floors: 9, price: 28_500_000, district: "karatau", street: "Тайнаяулица", landmark: "рядом акимат", complex: "Нур Сити", housing_class: "comfort", building: "monolith", features: ["balcony", "parking"], year: 2018, renovation: "fresh", furniture: "full", description: "Светлая квартира после ремонта, окна выходят во двор." },
+  { rooms: 2, area: 57, floor: 4, floors: 9, price: 28_500_000, district: "karatau", street: "Тайнаяулица", landmark: "рядом акимат", complex: "Нур Сити", housing_class: "comfort", building: "monolith", features: ["balcony", "parking", "pledged"], year: 2018, renovation: "fresh", furniture: "full", description: "Светлая квартира после ремонта, окна выходят во двор." },
   { rooms: 1, area: 38, floor: 3, floors: 5, price: 19_800_000, district: "alfarabi", landmark: "парк Абая", year: 1984 },
   { rooms: 3, area: 84, floor: 6, floors: 12, price: 41_000_000, district: "enbekshi", landmark: "у парка", features: ["balcony"], year: 2021 },
-  { rooms: 3, area: 66, floor: 1, floors: 5, price: 33_700_000, district: "abay", landmark: "рядом школа", year: 1979 },
+  { complex: "Оченьдлинноеназвание".repeat(4), rooms: 3, area: 66, floor: 1, floors: 5, price: 33_700_000, district: "abay", landmark: "рядом школа", year: 1979 },
   { rooms: 2, area: 49, floor: 5, floors: 5, price: 24_900_000, district: "turan", landmark: "у рынка", status: "closed" },
   { deal: "rent", rooms: 2, area: 52, floor: 2, floors: 9, price: 180_000, district: "karatau", furniture: "full", deposit: 100_000 },
 ];
@@ -98,7 +98,7 @@ test("сайт: главная, каталог, квартира, ссылка �
   await test.step("закрытого нет и в ответе сервера", async () => {
     for (const path of ["/", "/flats", `/flats/${ids[0]}`, "/flats?q=Тайнаяулица"]) {
       const html = (await (await page.request.get(path)).text()).replaceAll("q=Тайнаяулица", "").replaceAll("«Тайнаяулица»", "");
-      for (const secret of ["15А", "Скрытыйхозяин", "7700000770", "17123000", "17 123", "тайнаязаметка", "Айгуль"]) expect(html, `${path}: ${secret}`).not.toContain(secret);
+      for (const secret of ["15А", "Скрытыйхозяин", "7700000770", "17123000", "17 123", "В залоге", "тайнаязаметка", "Айгуль"]) expect(html, `${path}: ${secret}`).not.toContain(secret);
       if (!path.includes("q=")) expect(html, path).not.toContain("Тайнаяулица");
     }
     await page.goto("/flats?q=Тайнаяулица");
@@ -116,6 +116,8 @@ test("сайт: главная, каталог, квартира, ссылка �
     await page.setViewportSize(PHONE);
     await page.goto("/");
     await shot(page, "site-home-phone");
+    await page.goto(`/flats/${ids[3]}`);
+    await shot(page, "site-long-phone");
     await page.goto("/flats");
     await shot(page, "site-catalog-phone");
     await page.getByRole("button", { name: "Фильтры" }).click();

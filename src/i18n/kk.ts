@@ -57,6 +57,7 @@ export const kk: Dict = {
     },
     rooms: (n) => `${n} бөлме`,
     floor: (floor, floors) => `${floor}-қабат${floors ? `, барлығы ${floors}` : ""}`,
+    inDistrict: (name) => `${name} ауданы`,
     area: (n) => `${n} м²`, perMeter: (sum) => `1 м² үшін ${sum}`, perMonth: (sum) => `айына ${sum}`,
     added: (date) => `Қосылған күні: ${date}`, changed: (date) => `өзгертілген күні: ${date}`,
     edit: "Өзгерту", makeRent: "Жалға беру жазбасын жасау", makeSale: "Сату жазбасын жасау",

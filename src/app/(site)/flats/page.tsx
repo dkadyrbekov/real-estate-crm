@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { Dict } from "@/i18n";
 import { currentLang, dict } from "@/i18n/server";
 import { noFilters, parseFilters, RANGES, SELECTS, toQuery, type Filters } from "@/lib/filters";
-import { DEALS, decimal, groups, type Deal } from "@/lib/object";
+import { DEALS, decimal, groups, SITE_FEATURES, type Deal } from "@/lib/object";
 import { optionText } from "@/lib/object-text";
 import { listFlats, newestFlats } from "@/lib/site";
 import { Icon } from "@/components/icons";
@@ -13,8 +13,11 @@ import { SiteFilters } from "./site-filters";
 const PAGE = 24;
 const MAX = 480;
 
-// Агент, статус и дата добавления только для CRM.
-const filtersOf = (params: Parameters<typeof parseFilters>[0]) => parseFilters({ ...params, status: undefined, agent: undefined, period: undefined });
+// Агент, статус, дата добавления и залог только для CRM.
+function filtersOf(params: Parameters<typeof parseFilters>[0]): Filters {
+  const f = parseFilters({ ...params, status: undefined, agent: undefined, period: undefined });
+  return { ...f, features: f.features.filter((x) => (SITE_FEATURES as string[]).includes(x)) };
+}
 
 export async function generateMetadata({ searchParams }: PageProps<"/flats">): Promise<Metadata> {
   const { site: t } = await dict();

@@ -28,7 +28,7 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
   const { object: o, closed } = found;
   const mine = o.agent_id === me.id;
   const other = o.deal === "sale" ? "rent" : "sale";
-  const lang = await currentLang();
+  const [lang, site] = [await currentLang(), await siteUrl()];
   const date = (iso: string) => shortDate(iso, lang);
   const [added, changed] = [date(o.created_at), date(o.updated_at)];
   const tags = tagsOf(t, o);
@@ -80,7 +80,7 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
           {closed && <StatusSelect id={o.id} status={o.status} label={t.object.statusLabel} names={{ ...t.object.status, closed: t.object.status.closed[o.deal] }} />}
           {o.status === "active" && (
             <div className="stack" style={{ gap: 8 }}>
-              <a className="btn soft" target="_blank" rel="noreferrer" href={shareLink(t, o, await siteUrl())}><Icon name="send" />{t.object.send}</a>
+              <a className="btn soft" target="_blank" rel="noreferrer" href={shareLink(t, o, site)}><Icon name="send" />{t.object.send}</a>
               <Link className="small" href={`/flats/${o.id}`} target="_blank">{t.object.onSite}</Link>
             </div>
           )}

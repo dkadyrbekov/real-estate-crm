@@ -6,6 +6,7 @@ import { rememberCatalog } from "@/components/back-link";
 import { FilterFields } from "@/components/filter-fields";
 import { Icon } from "@/components/icons";
 import { getDict, type Lang } from "@/i18n";
+import { SITE_FEATURES } from "@/lib/object";
 import { countFilters, readForm, SORTS, toQuery, toUrl, type Filters } from "@/lib/filters";
 
 /** На компьютере фильтры всегда рядом со списком, на телефоне открываются кнопкой. */
@@ -37,7 +38,7 @@ export function SiteFilters({ lang, filters: f }: { lang: Lang; filters: Filters
         </label>
       </div>
       <div className="filters" hidden={!open}>
-        <FilterFields t={t} filters={f} />
+        <FilterFields t={t} filters={f} features={SITE_FEATURES} />
         <div className="bar"><button className="btn wide" disabled={pending}>{t.filters.show}</button></div>
       </div>
     </form>

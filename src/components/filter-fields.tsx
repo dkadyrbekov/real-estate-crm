@@ -6,7 +6,7 @@ import { RANGES, ROOMS, SELECTS, type Filters } from "@/lib/filters";
 import { CHOICES, groups, LISTS } from "@/lib/object";
 
 /** Поля фильтров, общие для каталога CRM и сайта. children: списки, которые есть только в CRM. */
-export function FilterFields({ t, filters: f, children }: { t: Dict["object"]; filters: Filters; children?: ReactNode }) {
+export function FilterFields({ t, filters: f, features = LISTS.features, children }: { t: Dict["object"]; filters: Filters; features?: readonly string[]; children?: ReactNode }) {
   const x = t.filters;
   const sale = f.deal === "sale";
   const checks = (name: "district" | "rooms" | "features", options: readonly string[], label: (o: string) => string, title: string) => (
@@ -46,7 +46,7 @@ export function FilterFields({ t, filters: f, children }: { t: Dict["object"]; f
         <label className="f"><span>{t.f.complex}</span><input name="complex" defaultValue={f.complex} autoComplete="off" /></label>
         {children}
       </div>
-      {sale && checks("features", LISTS.features, (o) => (t.list.features as Record<string, string>)[o]!, t.f.features)}
+      {sale && checks("features", features, (o) => (t.list.features as Record<string, string>)[o]!, t.f.features)}
     </>
   );
 }

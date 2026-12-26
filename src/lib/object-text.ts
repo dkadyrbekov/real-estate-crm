@@ -14,7 +14,7 @@ export const optionText = (t: Dict, field: keyof Options, value: string | null) 
 export const district = (t: Dict, key: string) => optionText(t, "district", key);
 
 export const whereText = (t: Dict, o: Pick<ObjectRow, "district" | "complex" | "landmark"> & { street?: string | null }) =>
-  [district(t, o.district), o.complex ?? o.street, o.landmark].filter(Boolean).join(", ");
+  [t.object.inDistrict(district(t, o.district) ?? ""), o.complex ?? o.street, o.landmark].filter(Boolean).join(", ");
 
 export const priceText = (t: Dict, o: { deal: Deal; price: number }) => (o.deal === "rent" ? t.object.perMonth(money(o.price)) : money(o.price));
 

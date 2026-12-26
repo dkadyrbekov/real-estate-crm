@@ -57,6 +57,7 @@ export const ru = {
     },
     rooms: (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "комната" : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? "комнаты" : "комнат"}`,
     floor: (floor: number, floors: number | null) => `${floor} этаж${floors ? ` из ${floors}` : ""}`,
+    inDistrict: (name: string) => name,
     area: (n: string) => `${n} м²`, perMeter: (sum: string) => `${sum} за м²`, perMonth: (sum: string) => `${sum} в месяц`,
     added: (date: string) => `Добавлен ${date}`, changed: (date: string) => `изменён ${date}`,
     edit: "Изменить", makeRent: "Создать запись для аренды", makeSale: "Создать запись для продажи",
