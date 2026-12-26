@@ -1,5 +1,6 @@
 import "server-only";
 import { isAdmin, type Me } from "./access";
+import { PERIODS, type Filters, type Sort } from "./filters";
 import type { Deal, Status } from "./object";
 import type { PhotoRef } from "./photo-url";
 import { supabaseUser } from "./supabase";
@@ -21,7 +22,7 @@ export type Closed = {
   object_id: number; house: string | null; entrance: string | null; flat: string | null; final_price: number | null; note: string | null;
   owner_id: number | null; owner_first_name: string | null; owner_last_name: string | null; owner_phone: string | null; owner_phone2: string | null;
 };
-export const SCOPES = ["all", "mine", "shared", "archive"] as const;
+export const SCOPES = ["all", "mine", "shared"] as const;
 export type Scope = (typeof SCOPES)[number];
 
 /** То же правило, что private.can_edit_object в базе: здесь только чтобы не показывать лишние кнопки. */
@@ -30,26 +31,53 @@ export const canEdit = (me: Me, o: Pick<ObjectRow, "agent_id" | "is_shared">) =>
 const WITH = "agent:profiles!objects_agent_id_fkey(id, full_name, phone), photos:object_photos(id, width, height)";
 const ROW = `id, agent_id, deal, status, is_shared, district, complex, street, landmark, rooms, floor, floors, area, price, created_at, updated_at, ${WITH}`;
 
-export async function listObjects(me: Me, deal: Deal, scope: Scope, limit: number) {
+const SORT = {
+  new: ["created_at", false], cheap: ["price", true], dear: ["price", false], big: ["area", false],
+} as const satisfies Record<Sort, readonly [string, boolean]>;
+
+export async function listObjects(me: Me, f: Filters, scope: Scope, limit: number) {
   const db = await supabaseUser();
-  const pick = (which: Scope, head: boolean) => {
-    let query = db.from("objects").select(head ? "id" : ROW, { count: "exact", head }).eq("deal", deal);
-    query = which === "archive" ? query.eq("status", "archived") : query.neq("status", "archived");
+  const pick = (which: Scope, columns: string) => {
+    // Поиск идёт функцией: по дому, квартире и телефону хозяина она находит только то, что сотруднику можно видеть.
+    let query = f.q
+      ? db.rpc("search_objects", { p_query: f.q }, { count: "exact" }).select(columns)
+      : db.from("objects").select(columns, { count: "exact" });
+    query = query.eq("deal", f.deal);
+    query = f.status ? query.eq("status", f.status) : query.neq("status", "archived");
     if (which === "mine") query = query.eq("agent_id", me.id);
     if (which === "shared") query = query.eq("is_shared", true);
+    if (f.district.length) query = query.in("district", f.district);
+    if (f.rooms.length) query = query.or(`rooms.in.(${f.rooms.join()})${f.rooms.includes("4") ? ",rooms.gte.4" : ""}`);
+    if (f.features.length) query = query.contains("features", f.features);
+    for (const [key, value] of Object.entries(f.min)) query = query.gte(key, value);
+    for (const [key, value] of Object.entries(f.max)) query = query.lte(key, value);
+    for (const [key, value] of Object.entries(f.select)) query = query.eq(key, value);
+    if (f.not_first) query = query.gt("floor", 1);
+    if (f.not_last) query = query.eq("last_floor", false);
+    if (f.complex) query = query.ilike("complex", `%${f.complex.replace(/[\\%_*]/g, "\\$&")}%`);
+    if (f.agent) query = query.eq("agent_id", f.agent);
+    if (f.period) query = query.gte("created_at", new Date(Date.now() - PERIODS[f.period] * 86_400_000).toISOString());
     return query;
   };
+  const [column, ascending] = SORT[f.sort];
   const [list, ...counts] = await Promise.all([
-    pick(scope, false)
-      .order("updated_at", { ascending: false }).order("id", { ascending: false }).limit(limit)
+    pick(scope, ROW)
+      .order(column, { ascending, nullsFirst: false }).order("id", { ascending: false }).limit(limit)
       .order("position", { referencedTable: "photos" }).limit(1, { referencedTable: "photos" }),
-    ...SCOPES.map((which) => pick(which, true)),
+    ...SCOPES.map((which) => pick(which, "id").limit(1)),
   ]);
   for (const { error } of [list, ...counts]) if (error) throw new Error(`Объекты: ${error.code}`);
   return {
     rows: list.data as unknown as ObjectRow[],
     counts: Object.fromEntries(SCOPES.map((which, i) => [which, counts[i]?.count ?? 0])) as Record<Scope, number>,
   };
+}
+
+/** Агенты для фильтра. */
+export async function listAgents(): Promise<{ id: string; full_name: string }[]> {
+  const { data, error } = await (await supabaseUser()).from("profiles").select("id, full_name").order("full_name");
+  if (error) throw new Error(`Агенты: ${error.code}`);
+  return data;
 }
 
 /** Объект и, если его можно править, закрытые данные. null: нет такого. */

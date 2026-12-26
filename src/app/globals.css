@@ -99,3 +99,17 @@ body{margin:0}
 .viewer{border:0;padding:12px;background:var(--ground);max-width:min(1200px,96vw);max-height:96dvh}.viewer::backdrop{background:rgb(23 32 43/.8)}.viewer img{display:block;max-width:100%;max-height:calc(96dvh - 90px);margin:0 auto 12px;object-fit:contain}
 @media (min-width:901px){.formside{position:sticky;top:24px}}
 @media (max-width:900px){.gal>button img{height:280px}.nopic{width:96px;height:92px}.chips{gap:6px}.top h1{min-width:120px}}
+
+/* каталог */
+.finder .search{flex:1 1 260px}.finder select{min-width:190px}
+.filters{border:1px solid var(--line);padding:20px;display:flex;flex-direction:column;gap:18px}.filters[hidden]{display:none}
+.checks{border:0;margin:0;padding:0;min-width:0}.checks legend{padding:0;margin-bottom:6px;font-size:14px;font-weight:600}.checks>.row{gap:8px}
+.chip:has(input){cursor:pointer;position:relative}.chip input{position:absolute;opacity:0}.chip:has(:checked){background:var(--ink);border-color:var(--ink);color:var(--ground)}.chip:has(:focus-visible){outline:3px solid var(--yard);outline-offset:2px}
+.preview,.topanel{display:none}
+.preview .cut{height:250px;--corner:52px}
+@media (max-width:1439px){.t tr.sel td{background:none}}
+@media (min-width:1440px){
+.withpanel{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px;align-items:start}.withpanel .tocard{display:none}.withpanel .topanel{display:inline}
+.preview{display:flex;flex-direction:column;gap:16px;position:sticky;top:24px}
+}
+@media (max-width:900px){.finder>.f,.finder select{flex:1;min-width:0}.finder .search{flex:1 1 100%}.finder .btn.soft{display:none}.pairs{grid-template-columns:minmax(0,1fr)!important}.filters{padding:16px}.filters .bar{bottom:72px}}

@@ -4,6 +4,8 @@ const PATHS = {
   key: <><circle cx="8" cy="15" r="4" /><path d="M11 12L20 3M16 7l3 3" /></>,
   lock: <><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
+  search: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l5 5" /></>,
+  filter: <path d="M4 7h16M7 12h10M10 17h4" />,
   home: <path d="M4 20V5h7v15M11 10h9v10M3 20h18M7 9h1M7 13h1M15 14h1" />,
   open: <><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 7.500-2" /></>,
   phone: <path d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z" />,

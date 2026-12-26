@@ -1,24 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { authEmail } from "../src/lib/phone";
-import { clearDatabase, db, DESKTOP, device, login, PHONE, shot } from "./helpers";
+import { db, DESKTOP, device, login, PASSWORD, PEOPLE, PHONE, seedPeople, shot } from "./helpers";
 
-const PASSWORD = "parol-dlya-testa";
-const PEOPLE = {
-  admin: { name: "Руслан Ахметов", phone: "+77000000001", role: "owner" },
-  dinara: { name: "Динара Омарова", phone: "+77000003344", role: "agent" },
-  aigul: { name: "Айгуль Тлеубаева", phone: "+77000001122", role: "agent" },
-} as const;
-
-test.beforeAll(async () => {
-  await clearDatabase();
-  for (const { name, phone, role } of Object.values(PEOPLE)) {
-    const { data, error } = await db.auth.admin.createUser({ email: authEmail(phone), password: PASSWORD, email_confirm: true });
-    if (error) throw error;
-    await db.from("profiles").insert({ id: data.user.id, full_name: name, phone, role });
-    await db.from("staff_access").insert({ user_id: data.user.id, must_change_password: false });
-  }
-});
+test.beforeAll(seedPeople);
 
 /** Снимок «с телефона»: внутри метка Exif, как у настоящей камеры. E2E_PHOTOS подставляет фото квартир для снимков экранов. */
 async function photos(page: Page, count: number) {
@@ -48,7 +32,7 @@ test("объект: форма, черновик, фото, кто что вид
 
   await test.step("пустой список зовёт добавить, форма говорит, чего не хватает", async () => {
     await login(dinara, PEOPLE.dinara.phone, PASSWORD);
-    await expect(dinara.getByText("Вы ещё не добавили ни одного объекта.")).toBeVisible();
+    await expect(dinara.getByText("Здесь пока пусто.")).toBeVisible();
     await shot(dinara, "objects-empty-phone");
     await dinara.getByRole("link", { name: "Добавить" }).click();
     await expect(dinara.getByText("Чтобы сохранить, заполните")).toBeVisible();
@@ -179,7 +163,7 @@ test("объект: форма, черновик, фото, кто что вид
     await dinara.getByLabel("Статус").selectOption("closed");
     await expect(dinara.getByLabel("Статус")).toBeEnabled();
     await dinara.goto("/crm/objects?scope=mine");
-    await expect(dinara.getByText("Продан")).toBeVisible();
+    await expect(dinara.getByRole("cell", { name: "Продан" })).toBeVisible();
     await shot(dinara, "objects-phone");
   });
 

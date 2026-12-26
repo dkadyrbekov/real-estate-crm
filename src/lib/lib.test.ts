@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deviceLabel } from "./device-label";
+import { countFilters, parseFilters, toQuery } from "./filters";
 import { emptyValues, leaks, parseObject, toValues, type Values } from "./object";
 import { authEmail, formatPhone, parsePhone } from "./phone";
 import { tempPassword } from "./temp-password";
@@ -72,4 +73,24 @@ describe("форма объекта", () => {
     "Рядом акимат", "Рядом школа 15", "Школа 15, парк Абая", "Светлая квартира 57 м², кухня 11 м², 4 этаж из 9. Ремонт 2024",
     "Цена 28 500 000, торг. До центра 10 минут", "Дом 2018 года, 105 серия", "Екі бөлме, 4-қабат, 57 м²",
   ])("ориентир или описание «%s» ничего не выдаёт", (text) => expect(leaks(text)).toBe(false));
+});
+
+describe("фильтры каталога", () => {
+  it("читаются из адреса и возвращаются в него без лишнего", () => {
+    const query = { deal: "sale", q: "нурсат", sort: "cheap", rooms: ["2", "4"], district: "abay", price_max: "45 000 000", not_first: "1", housing_class: "s105", status: "closed", period: "week" };
+    const filters = parseFilters(query);
+    expect(filters).toMatchObject({ rooms: ["2", "4"], district: ["abay"], max: { price: 45_000_000 }, not_first: true, select: { housing_class: "s105" }, status: "closed" });
+    expect(countFilters(filters)).toBe(7);
+    expect(parseFilters(toQuery(filters))).toEqual(filters);
+    expect(toQuery(parseFilters({}))).toEqual({ deal: "sale" });
+  });
+  it("чужие значения отбрасываются, поля продажи не действуют на аренду", () => {
+    const filters = parseFilters({ deal: "rent", rooms: ["2),id.gt.(0", "3"], district: "almaty", price_min: "abc", area_min: "-5", agent: "1 or 1=1", building: "brick", features: "balcony", sort: "id" });
+    expect(toQuery(filters)).toEqual({ deal: "rent", rooms: ["3"] });
+  });
+  it("числа подгоняются под то, что примет база", () => {
+    const filters = parseFilters({ price_max: "28,5", floor_min: "2.5", floor_max: "99999", year_min: "28 500 000", area_min: "40,5", agent: "-".repeat(36) });
+    expect(filters).toMatchObject({ min: { floor: 3, year: 2100, area: 40.5 }, max: { price: 28_500_000, floor: 200 }, agent: undefined });
+    expect(parseFilters({ deal: "rent", price_max: "500" }).max.price).toBe(500);
+  });
 });

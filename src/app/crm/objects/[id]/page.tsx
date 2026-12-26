@@ -11,12 +11,11 @@ import { getObject, type Closed as ClosedData, type ObjectFull } from "@/lib/obj
 import { formatPhone } from "@/lib/phone";
 import { photoUrl } from "@/lib/photo-url";
 import { setShared } from "../actions";
-import { summary } from "../texts";
+import { optionText as option, statusText, summary } from "../texts";
+import { BackLink } from "../back-link";
 import { Gallery } from "./gallery";
 import { StatusSelect } from "./status-select";
 
-type Options = Dict["object"]["opt"];
-const option = <K extends keyof Options>(t: Dict, field: K, value: string | null) => value && (t.object.opt[field] as Record<string, string>)[value];
 const yes = (value: boolean | null) => (value === null ? null : value ? "yes" : "no");
 
 export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id]">) {
@@ -43,13 +42,14 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
     <div className="stack" style={{ gap: 4 }}>
       <p className="price" style={{ fontSize: 34 }}>{o.deal === "rent" ? t.object.perMonth(money(o.price)) : money(o.price)}</p>
       <p className="strong" style={{ fontSize: 18 }}>{summary(t, o)}{o.floor !== null && `, ${t.object.floor(o.floor, o.floors)}`}</p>
+      {!closed && <p>{t.object.statusLabel}: <strong>{statusText(t, o)}</strong></p>}
       <p className="muted">{o.deal === "sale" && o.area && `${t.object.perMeter(money(o.price / o.area))}. `}{t.object.added(added)}{changed !== added && `, ${t.object.changed(changed)}`}</p>
     </div>
   );
   return (
     <>
       <div className="top">
-        <Link href={`/crm/objects?deal=${o.deal}`} className="btn icon soft" aria-label={t.common.back}><Icon name="back" /></Link>
+        <BackLink deal={o.deal} label={t.common.back} />
         <h1>{t.object.number(o.id)}</h1>
         {closed && <Link href={`/crm/objects/${o.id}/edit`} className="btn"><Icon name="edit" />{t.object.edit}</Link>}
       </div>
@@ -79,7 +79,7 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
                 <Avatar name={o.agent.full_name} size={44} />
                 <div><p className="strong">{t.object.leads(o.agent.full_name)}</p><p className="muted num">{formatPhone(o.agent.phone)}</p></div>
               </div>
-              {!closed && <p>{t.object.leadsHelp}</p>}
+              {!closed && o.status === "active" && <p>{t.object.leadsHelp}</p>}
               <a className="btn" href={`tel:${o.agent.phone}`}><Icon name="phone" />{t.object.call}</a>
             </div>
           )}
