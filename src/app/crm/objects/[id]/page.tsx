@@ -3,21 +3,22 @@ import { notFound } from "next/navigation";
 import { Confirm, Form } from "@/components/form";
 import { Icon } from "@/components/icons";
 import { Avatar, Closed, Facts, Note, Private, Section } from "@/components/ui";
+import { ObjectParams } from "@/components/object-params";
 import type { Dict } from "@/i18n";
 import { currentLang, dict } from "@/i18n/server";
 import { isAdmin, requireStaff } from "@/lib/access";
-import { decimal, money } from "@/lib/object";
+import { money } from "@/lib/object";
 import { shortDate } from "@/lib/date";
 import { getObject, type Closed as ClosedData, type ObjectFull } from "@/lib/objects";
 import { formatPhone } from "@/lib/phone";
 import { photoUrl } from "@/lib/photo-url";
+import { shareLink } from "@/lib/share";
+import { siteUrl } from "@/lib/site-url";
 import { setShared } from "../actions";
-import { optionText as option, statusText, summary } from "../texts";
-import { BackLink } from "../back-link";
-import { Gallery } from "./gallery";
+import { statusText, summary, tagsOf } from "@/lib/object-text";
+import { BackLink } from "@/components/back-link";
+import { Gallery } from "@/components/gallery";
 import { StatusSelect } from "./status-select";
-
-const yes = (value: boolean | null) => (value === null ? null : value ? "yes" : "no");
 
 export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id]">) {
   const me = await requireStaff();
@@ -30,11 +31,7 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
   const lang = await currentLang();
   const date = (iso: string) => shortDate(iso, lang);
   const [added, changed] = [date(o.created_at), date(o.updated_at)];
-  const tags = [
-    ...o.features.map((x) => t.object.list.features[x as keyof Dict["object"]["list"]["features"]]),
-    ...o.appliances.map((x) => t.object.list.appliances[x as keyof Dict["object"]["list"]["appliances"]]),
-    ...o.tenants.map((x) => t.object.list.tenants[x as keyof Dict["object"]["list"]["tenants"]]),
-  ];
+  const tags = tagsOf(t, o);
   const head = (
     <div className="stack" style={{ gap: 4 }}>
       <p className="price" style={{ fontSize: 34 }}>{o.deal === "rent" ? t.object.perMonth(money(o.price)) : money(o.price)}</p>
@@ -46,7 +43,7 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
   return (
     <>
       <div className="top">
-        <BackLink deal={o.deal} label={t.common.back} />
+        <BackLink catalog="/crm/objects" deal={o.deal} label={t.common.back} />
         <h1>{t.object.number(o.id)}</h1>
         {closed && <Link href={`/crm/objects/${o.id}/edit`} className="btn"><Icon name="edit" />{t.object.edit}</Link>}
       </div>
@@ -54,7 +51,7 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
         <div className="stack omain" style={{ gap: 24 }}>
           <Gallery photos={o.photos.map((p) => ({ id: p.id, full: photoUrl(o.id, p.id), small: photoUrl(o.id, p.id, true) }))} alt={t.object.photo} empty={t.object.noPhoto} texts={t.object.gallery} />
           <div className="only-phone ohead">{head}</div>
-          <Params t={t} o={o} />
+          <ObjectParams t={t} o={o} />
           {(o.description || tags.length > 0) && (
             <Section title={t.object.form.text}>
               {o.description && <p style={{ whiteSpace: "pre-line", maxWidth: "70ch" }}>{o.description}</p>}
@@ -81,6 +78,12 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
             </div>
           )}
           {closed && <StatusSelect id={o.id} status={o.status} label={t.object.statusLabel} names={{ ...t.object.status, closed: t.object.status.closed[o.deal] }} />}
+          {o.status === "active" && (
+            <div className="stack" style={{ gap: 8 }}>
+              <a className="btn soft" target="_blank" rel="noreferrer" href={shareLink(t, o, await siteUrl())}><Icon name="send" />{t.object.send}</a>
+              <Link className="small" href={`/flats/${o.id}`} target="_blank">{t.object.onSite}</Link>
+            </div>
+          )}
           {closed && <Link className="btn soft" href={`/crm/objects/new?copy=${o.id}`}><Icon name="copy" />{other === "rent" ? t.object.makeRent : t.object.makeSale}</Link>}
           {isAdmin(me) && (
             <Confirm open={o.is_shared ? t.object.unshare : t.object.share} ask={o.is_shared ? t.object.unshareAsk : t.object.shareAsk} cancel={t.common.cancel}>
@@ -90,40 +93,6 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
         </aside>
       </div>
     </>
-  );
-}
-
-function Params({ t, o }: { t: Dict; o: ObjectFull }) {
-  const { f } = t.object;
-  const plain = (label: string) => label.replace(/,.*/, "");
-  return (
-    <div className="g2 one" style={{ gap: "0 40px" }}>
-      <Facts rows={[
-        [f.district, option(t, "district", o.district)],
-        [f.street, o.street],
-        [plain(f.landmark), o.landmark],
-        [f.complex, o.complex],
-        [f.housing_class, option(t, "housing_class", o.housing_class)],
-        [f.building, option(t, "building", o.building)],
-        [f.year, o.year],
-        [f.exchange, option(t, "exchange", yes(o.exchange))],
-        [plain(f.deposit), o.deposit !== null && money(o.deposit)],
-        [f.utilities, option(t, "utilities", o.utilities)],
-        [f.available_from, o.available_from?.split("-").reverse().join(".")],
-      ]} />
-      <Facts rows={[
-        [f.rooms, o.rooms],
-        [plain(f.area), o.area !== null && t.object.area(decimal(o.area))],
-        [plain(f.kitchen_area), o.kitchen_area !== null && t.object.area(decimal(o.kitchen_area))],
-        [f.floor, o.floor !== null && t.object.floor(o.floor, o.floors)],
-        [f.floors, o.floor === null && o.floors],
-        [f.lift, option(t, "lift", yes(o.lift))],
-        [f.ceiling, o.ceiling !== null && decimal(o.ceiling)],
-        [f.bathroom, option(t, "bathroom", o.bathroom)],
-        [f.renovation, option(t, "renovation", o.renovation)],
-        [f.furniture, option(t, "furniture", o.furniture)],
-      ]} />
-    </div>
   );
 }
 

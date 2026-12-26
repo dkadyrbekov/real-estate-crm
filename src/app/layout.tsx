@@ -9,7 +9,7 @@ const text = Wix_Madefor_Text({ subsets: ["latin", "cyrillic", "cyrillic-ext"], 
 export const metadata: Metadata = {
   title: "Kvartal",
   description: "Агентство недвижимости в Шымкенте",
-  // Убрать, когда откроется публичный каталог.
+  // Убрать, когда у агентства появятся настоящий номер (src/lib/agency.ts) и квартиры.
   robots: { index: false, follow: false },
 };
 

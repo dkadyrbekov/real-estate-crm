@@ -7,6 +7,9 @@ import { shortDate } from "@/lib/date";
 import { clientObjects, getClient } from "@/lib/people";
 import { fullName } from "@/lib/person";
 import { formatPhone } from "@/lib/phone";
+import { summary } from "@/lib/object-text";
+import { shareLink } from "@/lib/share";
+import { siteUrl } from "@/lib/site-url";
 import { whoSees } from "../../owners/who-sees";
 import { AgentName, More, ObjectsTable, pageSize, PersonTop } from "../../people-parts";
 import { wishes } from "../texts";
@@ -18,7 +21,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const client = await getClient((await params).id);
   if (!client) notFound();
   const { rows, total } = await clientObjects(client.id, pageSize((await searchParams).n));
-  const lang = await currentLang();
+  const [lang, site] = [await currentLang(), await siteUrl()];
   return (
     <>
       <PersonTop t={t} back="/crm/clients" title={fullName(client) || t.object.noName} phone={client.phone} edit={`/crm/clients/${client.id}/edit`} />
@@ -30,6 +33,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
             <ObjectsTable t={t} rows={rows} last={(o) => (
               <span className="row between wrap">
                 <AgentName t={t} agent={o.agent} me={me.id} />
+                <a className="btn soft sm" target="_blank" rel="noreferrer" href={shareLink(t, o, site, client.phone)} aria-label={`${t.object.send}: ${summary(t, o)}`}><Icon name="send" />{t.object.sendShort}</a>
                 {o.agent_id !== me.id && <a className="btn line sm" href={`tel:${o.agent.phone}`} aria-label={`${t.object.call}: ${o.agent.full_name}`}><Icon name="phone" /><span className="num">{formatPhone(o.agent.phone)}</span></a>}
               </span>
             )} />

@@ -1,6 +1,6 @@
 import "server-only";
 import { isAdmin, type Me } from "./access";
-import { PERIODS, type Filters, type Sort } from "./filters";
+import { applyFilters, ORDER, PERIODS, type Filters } from "./filters";
 import type { Deal, Status } from "./object";
 import type { PhotoRef } from "./photo-url";
 import { supabaseUser } from "./supabase";
@@ -12,12 +12,13 @@ export type ObjectRow = {
   rooms: number; floor: number | null; floors: number | null; area: number | null; price: number;
   created_at: string; updated_at: string; agent: Person; photos: PhotoRef[];
 };
-export type ObjectFull = ObjectRow & {
+export type Details = {
   kitchen_area: number | null; year: number | null; ceiling: number | null; housing_class: string | null; building: string | null;
   renovation: string | null; furniture: string | null; bathroom: string | null; lift: boolean | null; exchange: boolean | null;
   features: string[]; appliances: string[]; tenants: string[]; utilities: string | null; available_from: string | null;
   deposit: number | null; description: string | null;
 };
+export type ObjectFull = ObjectRow & Details;
 export type Closed = {
   object_id: number; house: string | null; entrance: string | null; flat: string | null; final_price: number | null; note: string | null;
   owner_id: number | null; owner_first_name: string | null; owner_last_name: string | null; owner_phone: string | null; owner_phone2: string | null;
@@ -31,10 +32,6 @@ export const canEdit = (me: Me, o: Pick<ObjectRow, "agent_id" | "is_shared">) =>
 const WITH = "agent:profiles!objects_agent_id_fkey(id, full_name, phone), photos:object_photos(id, width, height)";
 export const ROW = `id, agent_id, deal, status, is_shared, district, complex, street, landmark, rooms, floor, floors, area, price, created_at, updated_at, ${WITH}`;
 
-const SORT = {
-  new: ["created_at", false], cheap: ["price", true], dear: ["price", false], big: ["area", false],
-} as const satisfies Record<Sort, readonly [string, boolean]>;
-
 export async function listObjects(me: Me, f: Filters, scope: Scope, limit: number) {
   const db = await supabaseUser();
   const pick = (which: Scope, columns: string) => {
@@ -42,24 +39,15 @@ export async function listObjects(me: Me, f: Filters, scope: Scope, limit: numbe
     let query = f.q
       ? db.rpc("search_objects", { p_query: f.q }, { count: "exact" }).select(columns)
       : db.from("objects").select(columns, { count: "exact" });
-    query = query.eq("deal", f.deal);
+    query = applyFilters(query, f);
     query = f.status ? query.eq("status", f.status) : query.neq("status", "archived");
     if (which === "mine") query = query.eq("agent_id", me.id);
     if (which === "shared") query = query.eq("is_shared", true);
-    if (f.district.length) query = query.in("district", f.district);
-    if (f.rooms.length) query = query.or(`rooms.in.(${f.rooms.join()})${f.rooms.includes("4") ? ",rooms.gte.4" : ""}`);
-    if (f.features.length) query = query.contains("features", f.features);
-    for (const [key, value] of Object.entries(f.min)) query = query.gte(key, value);
-    for (const [key, value] of Object.entries(f.max)) query = query.lte(key, value);
-    for (const [key, value] of Object.entries(f.select)) query = query.eq(key, value);
-    if (f.not_first) query = query.gt("floor", 1);
-    if (f.not_last) query = query.eq("last_floor", false);
-    if (f.complex) query = query.ilike("complex", `%${f.complex.replace(/[\\%_*]/g, "\\$&")}%`);
     if (f.agent) query = query.eq("agent_id", f.agent);
     if (f.period) query = query.gte("created_at", new Date(Date.now() - PERIODS[f.period] * 86_400_000).toISOString());
     return query;
   };
-  const [column, ascending] = SORT[f.sort];
+  const [column, ascending] = ORDER[f.sort];
   const [list, ...counts] = await Promise.all([
     pick(scope, ROW)
       .order(column, { ascending, nullsFirst: false }).order("id", { ascending: false }).limit(limit)
