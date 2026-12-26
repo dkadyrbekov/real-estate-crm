@@ -15,7 +15,11 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:3100",
     locale: "ru-RU",
-    launchOptions: existsSync(PREINSTALLED) ? { executablePath: PREINSTALLED } : {},
+    launchOptions: {
+      ...(existsSync(PREINSTALLED) ? { executablePath: PREINSTALLED } : {}),
+      // Диктовка: микрофон с тестовым звуком, без вопроса о доступе.
+      args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+    },
   },
   webServer: { command: "npx next start -p 3100", url: "http://localhost:3100", reuseExistingServer: false },
 });

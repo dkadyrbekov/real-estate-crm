@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { deviceLabel } from "./device-label";
+import { applyHeard, type Heard } from "./dictation";
+import { SCHEMA } from "./dictation-prompt";
 import { parseClient, readNumber } from "./person";
 import { countFilters, parseFilters, toQuery } from "./filters";
-import { emptyValues, leaks, parseObject, toValues, type Values } from "./object";
+import { emptyValues, groups, leaks, parseObject, toValues, type Values } from "./object";
 import { authEmail, formatPhone, parsePhone } from "./phone";
 import { tempPassword } from "./temp-password";
 
@@ -111,5 +113,38 @@ describe("клиент", () => {
     expect(form({ deal: "rent", price_max: "35" }).error).toBe("price");
     expect(form({ deal: "sale", price_max: "35 000" }).error).toBe("price");
     expect(form({ phone2: "123" }).error).toBe("phone2");
+  });
+});
+
+describe("диктовка", () => {
+  const none = { features: [], appliances: [], tenants: [] };
+  const heard = (said: Partial<Heard>): Heard => ({ deal: null, has: none, has_not: none, unsure: [], ...said });
+
+  it("сказанное ложится в форму в её виде", () => {
+    const { patch, filled, check } = applyHeard(emptyValues("sale"), heard({
+      rooms: 2, floor: 4, floors: 9, price: 28500000, district: "karatau", landmark: "Рядом акимат", owner_phone: "87000004567", exchange: "no", complex: null, unsure: ["floors", "complex"],
+      has: { ...none, features: ["balcony"] },
+    }), true);
+    expect(patch).toMatchObject({ rooms: "2", price: groups(28500000), district: "karatau", exchange: "no", features: ["balcony"] });
+    expect(patch).not.toHaveProperty("complex");
+    expect(filled).toHaveLength(9);
+    expect(check).toEqual(["floors"]);
+  });
+  it("поверх заполненной формы меняет только сказанное", () => {
+    const now = { ...emptyValues("sale"), rooms: "3", price: "30 000 000", features: ["balcony", "corner"] };
+    const { patch } = applyHeard(now, heard({ price: 28000000, has: { ...none, features: ["parking"] }, has_not: { ...none, features: ["corner"] } }), false);
+    expect(Object.keys(patch).sort()).toEqual(["features", "price"]);
+    expect(patch.features).toEqual(["balcony", "parking"]);
+  });
+  it("вид сделки меняет только в новом объекте, а поля чужой сделки не заполняет", () => {
+    const rent = heard({ deal: "rent", deposit: 180000 });
+    expect(applyHeard(emptyValues("sale"), rent, true).patch).toMatchObject({ deal: "rent", deposit: groups(180000) });
+    expect(applyHeard(emptyValues("sale"), rent, false)).toEqual({ patch: {}, filled: [], check: [] });
+  });
+  it("странное просит проверить: неполный телефон, этаж выше дома", () => {
+    expect(applyHeard(emptyValues("sale"), heard({ owner_phone: "8700456", floor: 12, floors: 9 }), true).check).toEqual(expect.arrayContaining(["floor", "owner_phone"]));
+  });
+  it("строгая схема OpenAI требует перечислить все поля", () => {
+    expect(SCHEMA.required).toEqual(Object.keys(SCHEMA.properties));
   });
 });

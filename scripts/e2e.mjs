@@ -11,6 +11,9 @@ const env = {
   NEXT_PUBLIC_SUPABASE_URL: status.API_URL,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY,
   SUPABASE_SECRET_KEY: status.SECRET_KEY,
+  // Вместо OpenAI отвечает сам сценарий: e2e/dictation.spec.ts.
+  OPENAI_API_KEY: "e2e",
+  OPENAI_BASE_URL: "http://127.0.0.1:3199",
 };
 if (!process.env.E2E_SKIP_BUILD) {
   const build = spawnSync("npx", ["next", "build"], { stdio: "inherit", env });
