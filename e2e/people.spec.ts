@@ -74,6 +74,14 @@ test("хозяева и клиенты: запись, дубли, подбор, 
     await expect(dinara.getByLabel("Имя")).toHaveValue("Марат");
     await expect(dinara.getByLabel("Имя")).not.toBeEditable();
     await expect(dinara.getByText("Этот хозяин уже есть в вашей базе")).toBeVisible();
+    // Другой номер: данные прежнего хозяина не достаются новому.
+    const phone = dinara.getByLabel("Телефон хозяина");
+    await phone.fill("+7 700 000 99 99");
+    await phone.blur();
+    await expect(dinara.getByLabel("Имя")).toHaveValue("");
+    await phone.fill("+7 700 000 77 80");
+    await phone.blur();
+    await expect(dinara.getByLabel("Имя")).toHaveValue("Марат");
     await dinara.locator("form [name=district]").selectOption("karatau");
     await dinara.locator("form [name=rooms]").fill("2");
     await dinara.locator("form [name=area]").fill("57");

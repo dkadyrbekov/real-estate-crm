@@ -20,7 +20,7 @@ export default async function OwnerPage({ params }: PageProps<"/crm/owners/[id]"
   if (!owner) notFound();
   const [rows, lang] = [await ownerObjects(owner.id), await currentLang()];
   const mine = owner.agent_id === me.id;
-  const others = mine ? [...new Set((await findOwner(owner.phone)).filter((o) => o.agent.id !== me.id).map((o) => o.agent.name))] : [];
+  const others = mine ? [...new Set((await Promise.all([owner.phone, owner.phone2 ?? ""].map(findOwner))).flat().filter((o) => o.agent.id !== me.id).map((o) => o.agent.name))] : [];
   return (
     <>
       <PersonTop t={t} back="/crm/owners" title={fullName(owner) || t.object.noName} phone={owner.phone} edit={`/crm/owners/${owner.id}/edit`} />

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { currentLang, dict } from "@/i18n/server";
-import { requireStaff } from "@/lib/access";
+import { isAdmin, requireStaff } from "@/lib/access";
 import { shortDate } from "@/lib/date";
 import { listOwners } from "@/lib/people";
 import { clean, fullName } from "@/lib/person";
@@ -16,7 +16,7 @@ export default async function OwnersPage({ searchParams }: PageProps<"/crm/owner
   return (
     <>
       <div className="top"><h1>{t.nav.owners}</h1><Link href="/crm/owners/new" className="btn"><Icon name="plus" />{t.object.add}</Link></div>
-      <p className="row muted"><Icon name="lock" />{t.owners.lead}</p>
+      <p className="row muted"><Icon name="lock" />{isAdmin(me) ? t.owners.adminLead : t.owners.lead}</p>
       <PeopleSearch t={t} action="/crm/owners" q={q} hint={t.people.searchHint} />
       {rows.length === 0 && <p className="muted">{q ? t.people.nothing : t.owners.empty}</p>}
       {rows.length > 0 && (

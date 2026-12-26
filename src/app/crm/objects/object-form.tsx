@@ -67,8 +67,8 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
   const [checkedPhone, setCheckedPhone] = useState<string | null>(null);
   const [second, setSecond] = useState<FoundOwner[]>([]);
 
-  /** Чьи имя и второй телефон сейчас в форме. */
-  const shown = useRef({ phone: parsePhone(v.owner_phone), checked: false });
+  /** Чьи имя и второй телефон сейчас в форме. filled: их подставила форма, а не набрал человек. */
+  const shown = useRef({ phone: parsePhone(v.owner_phone), checked: false, filled: savedId === null && initial.owner_phone !== "" });
   const dirty = v !== initial;
   useEffect(() => {
     if (dirty && id === savedId) localStorage.setItem(draftKey, JSON.stringify({ version, values: v }));
@@ -84,7 +84,8 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
     const phone = parsePhone(v.owner_phone);
     if (!phone || (phone === shown.current.phone && shown.current.checked)) return {};
     const changed = phone !== shown.current.phone;
-    shown.current = { phone, checked: true };
+    const { filled } = shown.current;
+    shown.current = { phone, checked: true, filled: false };
     const patch: Partial<Values> = { owner_phone: formatPhone(phone) };
     const own = phone === parsePhone(initial.owner_phone);
     if (own && changed) for (const key of OWNER) patch[key] = initial[key];
@@ -92,10 +93,16 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
     setOwners(found);
     setCheckedPhone(phone);
     const known = found.find((o) => o.agent.id === agent && o.visible);
-    if (known && !own) {
-      patch.owner_first_name = known.first_name ?? "";
-      patch.owner_last_name = known.last_name ?? "";
-      patch.owner_phone2 = known.phone2 ? formatPhone(known.phone2) : "";
+    if (known && (!own || savedId === null)) {
+      // Чего у хозяина ещё не записано, то можно дополнить отсюда.
+      const typed = (key: (typeof OWNER)[number]) => (own ? v[key] : "");
+      patch.owner_first_name = known.first_name || typed("owner_first_name");
+      patch.owner_last_name = known.last_name || typed("owner_last_name");
+      patch.owner_phone2 = known.phone2 ? formatPhone(known.phone2) : typed("owner_phone2");
+      shown.current.filled = true;
+    } else if (!own && filled) {
+      // Подставленное от прежнего хозяина новому не достаётся.
+      for (const key of OWNER) patch[key] = "";
     }
     set(patch);
     return patch;
@@ -213,7 +220,7 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
           <button type="button" className="btn line sm" style={{ alignSelf: "flex-start" }} onClick={() => {
             localStorage.removeItem(draftKey);
             setValues(initial);
-            shown.current = { phone: parsePhone(initial.owner_phone), checked: false };
+            shown.current = { phone: parsePhone(initial.owner_phone), checked: false, filled: savedId === null && initial.owner_phone !== "" };
             setErrors({});
             setOwners([]);
             setSecond([]);
