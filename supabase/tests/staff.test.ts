@@ -1,3 +1,4 @@
+import { createClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it } from "vitest";
 import { authUser, cleanUp, enter, guest, hash, randomPhone, server, signIn, staff } from "./helpers";
 
@@ -101,6 +102,18 @@ describe("временный пароль", () => {
     expect((await client.from("profiles").select("id").eq("id", agent.id)).data).toHaveLength(1);
   });
 
+  it("закрытая в Auth сессия не читает данные старым токеном", async () => {
+    const agent = await staff("agent");
+    const { client } = await enter(agent, "ноутбук");
+    const { data } = await client.auth.getSession();
+    const stolen = createClient(process.env.TEST_SUPABASE_URL!, process.env.TEST_SUPABASE_PUBLISHABLE_KEY!, {
+      accessToken: async () => data.session!.access_token,
+    });
+    expect((await stolen.from("profiles").select("id").eq("id", agent.id)).data).toHaveLength(1);
+    await client.auth.signOut();
+    expect((await stolen.from("profiles").select("id")).data).toEqual([]);
+  });
+
   it("сброс закрывает все входы, устройство остаётся за сотрудником", async () => {
     const boss = (await enter(await staff("admin"), "админ")).client;
     const agent = await staff("agent");
@@ -143,7 +156,7 @@ describe("роли", () => {
       ["start_password_reset", { p_user: other.id }],
       ["add_staff", { p_user: me.id, p_name: "Имя", p_phone: randomPhone(), p_role: "agent", p_slots: 1 }],
       ["register_device", { p_user: me.id, p_session: session, p_token_hash: hash("z"), p_label: "z" }],
-      ["login_allowed", { p_ip_hash: "x" }],
+      ["login_attempt", { p_ip_hash: "x" }],
       ["create_owner", { p_token_hash: hash("x"), p_user: me.id, p_name: "Имя", p_phone: randomPhone() }],
     ];
     for (const [name, args] of calls) expect((await client.rpc(name, args)).error?.code, name).toBe(FORBIDDEN);
@@ -224,14 +237,15 @@ describe("первый владелец", () => {
 });
 
 describe("подбор пароля", () => {
-  it("после десяти ошибок адрес ждёт, другой адрес нет", async () => {
+  it("после двадцати ошибок адрес ждёт, другой адрес нет, верный пароль не считается", async () => {
     const db = server();
     const ip = hash(randomPhone());
-    for (let i = 0; i < 10; i++) {
-      expect((await db.rpc("login_allowed", { p_ip_hash: ip })).data).toBe(true);
-      await db.rpc("login_failed", { p_ip_hash: ip });
-    }
-    expect((await db.rpc("login_allowed", { p_ip_hash: ip })).data).toBe(false);
-    expect((await db.rpc("login_allowed", { p_ip_hash: hash(randomPhone()) })).data).toBe(true);
+    const attempt = async (address = ip) => (await db.rpc("login_attempt", { p_ip_hash: address })).data as number | null;
+    const all = await Promise.all(Array.from({ length: 30 }, () => attempt()));
+    expect(all.filter((id) => id !== null)).toHaveLength(20);
+    expect(await attempt(hash(randomPhone()))).not.toBeNull();
+    await db.rpc("login_succeeded", { p_attempt: all.find((id) => id !== null)! });
+    expect(await attempt()).not.toBeNull();
+    expect(await attempt()).toBeNull();
   });
 });

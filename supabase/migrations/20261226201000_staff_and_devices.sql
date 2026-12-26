@@ -53,12 +53,13 @@ create table public.login_denials (
 );
 create index login_denials_user on public.login_denials (user_id, created_at desc);
 
--- Неудачные входы по адресу: сайт входит в Auth со своего сервера, и лимит Auth по адресу был бы общим на всех.
-create table private.login_failures (
+-- Попытки входа по адресу: сайт входит в Auth со своего сервера, и лимит Auth по адресу был бы общим на всех.
+create table private.login_attempts (
+  id bigint generated always as identity primary key,
   ip_hash text not null,
   created_at timestamptz not null default now()
 );
-create index login_failures_ip on private.login_failures (ip_hash, created_at);
+create index login_attempts_ip on private.login_attempts (ip_hash, created_at);
 
 -- Одноразовая ссылка, по которой создаётся владелец. Хранится только хэш.
 create table private.owner_setup (
@@ -78,6 +79,8 @@ as $$
   select exists (
     select 1
     from private.device_sessions s
+    -- Закрытая в Auth сессия теряет доступ сразу, а не когда истечёт её JWT.
+    join auth.sessions a on a.id = s.session_id and a.user_id = auth.uid()
     join public.devices d on d.id = s.device_id
     join public.profiles p on p.id = d.user_id
     where s.session_id = private.session_id()
@@ -125,7 +128,7 @@ alter table public.staff_access enable row level security;
 alter table public.devices enable row level security;
 alter table public.login_denials enable row level security;
 alter table private.device_sessions enable row level security;
-alter table private.login_failures enable row level security;
+alter table private.login_attempts enable row level security;
 alter table private.owner_setup enable row level security;
 
 revoke all on public.profiles, public.staff_access, public.devices, public.login_denials from anon, authenticated;
@@ -187,19 +190,28 @@ begin
 end
 $$;
 
-/** Можно ли с этого адреса ещё пробовать пароль: не больше 10 ошибок за 15 минут. */
-create function public.login_allowed(p_ip_hash text) returns boolean
+/**
+ * Записывает попытку до проверки пароля, чтобы параллельные запросы не обошли счёт: не больше 20 ошибок за 15 минут.
+ * Возвращает номер попытки или null, если адресу пора подождать. Лимит общий на офис за одним адресом.
+ */
+create function public.login_attempt(p_ip_hash text) returns bigint
 language plpgsql security definer set search_path = ''
 as $$
+declare
+  v_id bigint;
 begin
-  delete from private.login_failures where created_at < now() - interval '15 minutes';
-  return (select count(*) from private.login_failures f where f.ip_hash = p_ip_hash) < 10;
+  perform pg_advisory_xact_lock(hashtextextended(p_ip_hash, 0));
+  delete from private.login_attempts where created_at < now() - interval '15 minutes';
+  if (select count(*) from private.login_attempts a where a.ip_hash = p_ip_hash) >= 20 then return null; end if;
+  insert into private.login_attempts (ip_hash) values (p_ip_hash) returning id into v_id;
+  return v_id;
 end
 $$;
 
-create function public.login_failed(p_ip_hash text) returns void
+/** Пароль подошёл: попытка не считается ошибкой. */
+create function public.login_succeeded(p_attempt bigint) returns void
 language sql security definer set search_path = ''
-as $$ insert into private.login_failures (ip_hash) values (p_ip_hash) $$;
+as $$ delete from private.login_attempts where id = p_attempt $$;
 
 /** Сервер зовёт после того, как Auth принял новый пароль. */
 create function public.password_changed(p_user uuid) returns void
@@ -319,12 +331,17 @@ begin
 end
 $$;
 
-/** До выдачи нового временного пароля: закрывает все входы сотрудника. Устройства остаются за ним. */
+/**
+ * Закрывает все входы сотрудника, устройства остаются за ним. Сервер зовёт до смены пароля в Auth и ещё раз после:
+ * между ними старый пароль ещё действует.
+ */
 create function public.start_password_reset(p_user uuid) returns void
 language plpgsql security definer set search_path = ''
 as $$
 begin
   if p_user = auth.uid() or not private.can_manage(p_user) then raise exception 'forbidden' using errcode = '42501'; end if;
+  -- Та же блокировка, что у register_device: вход, начатый раньше, успеет записаться и тоже закроется.
+  perform 1 from public.profiles p where p.id = p_user for update;
   update public.staff_access set must_change_password = true where user_id = p_user;
   delete from private.device_sessions ds using public.devices d where d.user_id = p_user and ds.device_id = d.id;
   delete from auth.sessions s where s.user_id = p_user;
@@ -333,7 +350,7 @@ $$;
 
 revoke all on all functions in schema public from public, anon, authenticated;
 grant execute on function
-  public.register_device(uuid, uuid, text, text), public.login_allowed(text), public.login_failed(text),
+  public.register_device(uuid, uuid, text, text), public.login_attempt(text), public.login_succeeded(bigint),
   public.password_changed(uuid), public.owner_setup_open(text), public.create_owner(text, uuid, text, text)
   to service_role;
 grant execute on function
