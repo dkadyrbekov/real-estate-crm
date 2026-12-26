@@ -21,10 +21,11 @@ jobs:
       - run: npm ci --no-fund --no-audit
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm test
       - run: npm run build
 
   db:
-    name: права в базе
+    name: права в базе и сценарии
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -33,3 +34,5 @@ jobs:
         with: { node-version-file: .nvmrc, cache: npm }
       - run: sh scripts/cloud-setup.sh
       - run: npm run test:db
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e -- --trace off

@@ -1,4 +1,10 @@
 import type { Metadata } from "next";
+import { Wix_Madefor_Display, Wix_Madefor_Text } from "next/font/google";
+import { currentLang } from "@/i18n/server";
+import "./globals.css";
+
+const display = Wix_Madefor_Display({ subsets: ["latin", "cyrillic", "cyrillic-ext"], weight: "800", variable: "--font-display" });
+const text = Wix_Madefor_Text({ subsets: ["latin", "cyrillic", "cyrillic-ext"], variable: "--font-text" });
 
 export const metadata: Metadata = {
   title: "Kvartal",
@@ -7,10 +13,10 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ru">
-      <body>{children}</body>
+    <html lang={await currentLang()} className={`${display.variable} ${text.variable}`}>
+      <body className="kv">{children}</body>
     </html>
   );
 }
