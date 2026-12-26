@@ -271,6 +271,16 @@ begin
 end
 $$;
 
+/** Имя и телефон. Телефон это логин: сервер следом меняет его и в Auth. */
+create function public.update_staff(p_user uuid, p_name text, p_phone text) returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not private.can_manage(p_user) then raise exception 'forbidden' using errcode = '42501'; end if;
+  update public.profiles set full_name = btrim(p_name), phone = p_phone where id = p_user;
+end
+$$;
+
 create function public.set_staff_role(p_user uuid, p_role text) returns void
 language plpgsql security definer set search_path = ''
 as $$
@@ -355,7 +365,7 @@ grant execute on function
   to service_role;
 grant execute on function
   public.my_access(), public.add_staff(uuid, text, text, text, int), public.set_staff_role(uuid, text),
-  public.transfer_ownership(uuid),
+  public.transfer_ownership(uuid), public.update_staff(uuid, text, text),
   public.set_device_slots(uuid, int), public.remove_device(uuid), public.start_password_reset(uuid)
   to authenticated;
 

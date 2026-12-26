@@ -152,6 +152,7 @@ describe("роли", () => {
       ["set_device_slots", { p_user: me.id, p_slots: 5 }],
       ["set_staff_role", { p_user: me.id, p_role: "admin" }],
       ["transfer_ownership", { p_user: me.id }],
+      ["update_staff", { p_user: me.id, p_name: "Другое имя", p_phone: me.phone }],
       ["remove_device", { p_device: device!.id }],
       ["start_password_reset", { p_user: other.id }],
       ["add_staff", { p_user: me.id, p_name: "Имя", p_phone: randomPhone(), p_role: "agent", p_slots: 1 }],
@@ -173,9 +174,16 @@ describe("роли", () => {
     expect((await add("admin")).error?.code).toBe(FORBIDDEN);
     expect((await add("owner")).error?.message).toBe("bad_role");
 
+    const agent = await staff("agent");
+    const phone = randomPhone();
+    expect((await client.rpc("update_staff", { p_user: agent.id, p_name: " Алия ", p_phone: phone })).error).toBeNull();
+    expect((await client.from("profiles").select("full_name, phone").eq("id", agent.id)).data).toEqual([{ full_name: "Алия", phone }]);
+    expect((await client.rpc("update_staff", { p_user: agent.id, p_name: "Алия", p_phone: me.phone })).error?.code).toBe("23505");
+
     const owner = await staff("owner");
     for (const target of [owner.id, me.id, (await staff("admin")).id]) {
       expect((await client.rpc("set_device_slots", { p_user: target, p_slots: 5 })).error?.code).toBe(FORBIDDEN);
+      expect((await client.rpc("update_staff", { p_user: target, p_name: "Имя", p_phone: randomPhone() })).error?.code).toBe(FORBIDDEN);
       expect((await client.rpc("start_password_reset", { p_user: target })).error?.code).toBe(FORBIDDEN);
       expect((await client.rpc("set_staff_role", { p_user: target, p_role: "agent" })).error?.code).toBe(FORBIDDEN);
     }
