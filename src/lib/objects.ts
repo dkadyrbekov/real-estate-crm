@@ -2,11 +2,12 @@ import "server-only";
 import { isAdmin, type Me } from "./access";
 import { applyFilters, ORDER, PERIODS, type Filters } from "./filters";
 import type { Extra } from "./extras";
+import type { Change } from "./history";
 import type { Deal, Status } from "./object";
 import type { PhotoRef } from "./photo-url";
 import { supabaseUser } from "./supabase";
 
-export type Person = { id: string; full_name: string; phone: string };
+export type Person = { id: string; full_name: string; phone: string; status: "active" | "dismissed" };
 export type ObjectRow = {
   id: number; agent_id: string; deal: Deal; status: Status; is_shared: boolean;
   district: string; complex: string | null; street: string | null; landmark: string | null;
@@ -30,7 +31,7 @@ export type Scope = (typeof SCOPES)[number];
 /** То же правило, что private.can_edit_object в базе: здесь только чтобы не показывать лишние кнопки. */
 export const canEdit = (me: Me, o: Pick<ObjectRow, "agent_id" | "is_shared">) => isAdmin(me) || o.agent_id === me.id || o.is_shared;
 
-const WITH = "agent:profiles!objects_agent_id_fkey(id, full_name, phone), photos:object_photos(id, width, height)";
+const WITH = "agent:profiles!objects_agent_id_fkey(id, full_name, phone, status), photos:object_photos(id, width, height)";
 export const ROW = `id, agent_id, deal, status, is_shared, district, complex, street, landmark, rooms, floor, floors, area, price, created_at, updated_at, ${WITH}`;
 
 export async function listObjects(me: Me, f: Filters, scope: Scope, limit: number) {
@@ -72,8 +73,8 @@ export async function objectsById(ids: number[]): Promise<ObjectRow[]> {
 }
 
 /** Агенты для фильтра. */
-export async function listAgents(): Promise<{ id: string; full_name: string }[]> {
-  const { data, error } = await (await supabaseUser()).from("profiles").select("id, full_name").order("full_name");
+export async function listAgents(): Promise<Omit<Person, "phone">[]> {
+  const { data, error } = await (await supabaseUser()).from("profiles").select("id, full_name, status").order("full_name");
   if (error) throw new Error(`Агенты: ${error.code}`);
   return data;
 }
@@ -83,6 +84,13 @@ export async function extrasOf(object: number): Promise<Extra[]> {
   const { data, error } = await (await supabaseUser()).rpc("object_extras_of", { p_object: object });
   if (error) throw new Error(`Файлы: ${error.code}`);
   return data as Extra[];
+}
+
+/** Последние изменения объекта, сначала новые. Пусто, если объект нельзя править. */
+export async function historyOf(object: number): Promise<Change[]> {
+  const { data, error } = await (await supabaseUser()).rpc("object_history_of", { p_object: object });
+  if (error) throw new Error(`История: ${error.code}`);
+  return data as Change[];
 }
 
 /** Объект и, если его можно править, закрытые данные. null: нет такого. */

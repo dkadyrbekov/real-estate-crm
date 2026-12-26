@@ -29,7 +29,7 @@ export function ContactFields({ t, person, owner }: { t: Dict; person: Contact |
       </div>
       {others.map((o) => (
         <Note key={o.agent.id} icon="warn" tone="warn">
-          <p className="strong">{t.object.form.ownerOther(o.agent.name)}</p>
+          <p className="strong">{(o.agent.dismissed ? t.object.form.ownerGone : t.object.form.ownerOther)(o.agent.name)}</p>
           <p>{t.owners.otherText}</p>
           {o.agent.phone && <a className="btn line sm" style={{ alignSelf: "flex-start" }} href={`tel:${o.agent.phone}`}><Icon name="phone" />{t.object.call}</a>}
         </Note>

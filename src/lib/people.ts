@@ -6,8 +6,9 @@ import { supabaseUser } from "./supabase";
 
 // Таблицы хозяев и клиентов закрыты: функции базы отдают только тех, кого сотруднику видно.
 
-const AGENT = "agent:profiles(id, full_name, phone)";
-export type Owner = Contact & { agent: Person };
+const AGENT = "agent:profiles(id, full_name, phone, status)";
+/** is_shared: запись уволенного агента, открытая всем. */
+export type Owner = Contact & { agent: Person; is_shared: boolean };
 export type OwnerRow = Owner & { sale: number; rent: number; all: number };
 export type ClientRow = Client & { agent: Person; fits: number };
 
@@ -68,11 +69,11 @@ export async function listClients(q: string, status: ClientStatus, limit: number
   };
 }
 
-export async function getClient(id: string): Promise<(Client & { agent: Person }) | null> {
+export async function getClient(id: string): Promise<(Client & { agent: Person; is_shared: boolean }) | null> {
   if (!isId(id)) return null;
   const { data, error } = await (await supabaseUser()).rpc("search_clients", {}).select(`*, ${AGENT}`).eq("id", id).maybeSingle();
   fail("Клиент", error);
-  return data as unknown as (Client & { agent: Person }) | null;
+  return data as unknown as (Client & { agent: Person; is_shared: boolean }) | null;
 }
 
 /** Подходящие активные объекты, свои и чужие, сначала новые. */
@@ -84,12 +85,14 @@ export async function clientObjects(id: number, limit: number): Promise<{ rows: 
   return { rows: data as unknown as ObjectRow[], total: count ?? 0 };
 }
 
-export type Match = { phone: string; owners: { owner_id: number; first_name: string | null; last_name: string | null; agent_id: string; agent_name: string; objects: number }[] };
+export type Match = { phone: string; owners: { owner_id: number; first_name: string | null; last_name: string | null; agent_id: string; agent_name: string; objects: number; status: Person["status"] }[] };
 
 /** Один телефон у хозяев разных агентов, только для администратора. */
 export async function ownerMatches(): Promise<Match[]> {
-  const { data, error } = await (await supabaseUser()).rpc("owner_matches");
+  const db = await supabaseUser();
+  const [{ data, error }, gone] = await Promise.all([db.rpc("owner_matches"), db.from("profiles").select("id").eq("status", "dismissed")]);
   fail("Совпадения", error);
+  fail("Уволенные", gone.error);
   const byPhone = Map.groupBy(data as (Match["owners"][number] & { phone: string })[], (row) => row.phone);
-  return [...byPhone].map(([phone, owners]) => ({ phone, owners }));
+  return [...byPhone].map(([phone, owners]) => ({ phone, owners: owners.map((o) => ({ ...o, status: gone.data?.some((p) => p.id === o.agent_id) ? "dismissed" : "active" })) }));
 }

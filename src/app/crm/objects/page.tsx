@@ -10,7 +10,7 @@ import { canEdit, getObject, listAgents, listObjects, SCOPES, type ObjectRow, ty
 import { formatPhone } from "@/lib/phone";
 import { photoUrl } from "@/lib/photo-url";
 import { FiltersForm } from "./filters-form";
-import { district, optionText, statusText, summary, whereText } from "@/lib/object-text";
+import { agentName, district, optionText, statusText, summary, whereText } from "@/lib/object-text";
 
 const PAGE = 50;
 const MAX = 1000; // больше база за раз не отдаёт
@@ -39,7 +39,7 @@ export default async function ObjectsPage({ searchParams }: PageProps<"/crm/obje
           {DEALS.map((d) => <Link key={d} href={other(d)} aria-current={d === filters.deal ? "page" : undefined}>{t.object.deal[d]}</Link>)}
         </div>
       </div>
-      <FiltersForm key={JSON.stringify([query, scope])} lang={lang} filters={filters} scope={scope} agents={agents} />
+      <FiltersForm key={JSON.stringify([query, scope])} lang={lang} filters={filters} scope={scope} agents={agents.map((a) => ({ id: a.id, full_name: agentName(t, a) }))} />
       {rows.length === 0 && <p className="muted">{filtered ? t.object.nothing : t.object.empty}</p>}
       {chosen && (
         <div className="withpanel">
@@ -76,7 +76,7 @@ function Table({ me, t, rows, chosen, select }: { me: Me; t: Dict; rows: ObjectR
               <td>
                 <span className="row" style={{ gap: 8 }}>
                   <Avatar name={o.agent.full_name} tone={o.agent_id === me.id ? "me" : o.is_shared ? "all" : ""} size={28} />
-                  <span className="grow">{o.agent.full_name}</span>
+                  <span className="grow">{agentName(t, o.agent)}</span>
                   <span className={`st ${open ? "on" : "off"}`} title={open ? t.object.open : t.object.locked}>
                     <Icon name={open ? "open" : "lock"} size={18} /><span className="sr">{open ? t.object.open : t.object.locked}</span>
                   </span>
@@ -96,6 +96,7 @@ async function Preview({ me, t, row }: { me: Me; t: Dict; row: ObjectRow }) {
   if (!found) return null;
   const { object: o, closed: c } = found;
   const { f } = t.object;
+  const gone = o.agent.status === "dismissed";
   const owner = c && ([c.owner_first_name, c.owner_last_name].filter(Boolean).join(" ") || t.object.noName);
   return (
     <section className="preview" aria-label={t.object.number(o.id)}>
@@ -116,11 +117,11 @@ async function Preview({ me, t, row }: { me: Me; t: Dict; row: ObjectRow }) {
       ]} />
       {!c && <Closed items={o.deal === "sale" ? t.object.hidden : t.object.hiddenRent} label={t.object.closedWord} />}
       {o.agent_id !== me.id && (
-        <div className="row"><Avatar name={o.agent.full_name} size={44} /><div><p className="strong">{t.object.leads(o.agent.full_name)}</p><p className="muted num">{formatPhone(o.agent.phone)}</p></div></div>
+        <div className="row"><Avatar name={o.agent.full_name} size={44} /><div><p className="strong">{gone ? t.object.gone(o.agent.full_name) : t.object.leads(o.agent.full_name)}</p><p className="muted num">{!gone ? formatPhone(o.agent.phone) : !c && t.object.goneHelp}</p></div></div>
       )}
       <div className="row">
         <Link className="btn grow" href={`/crm/objects/${o.id}`}>{t.object.openCard}</Link>
-        {o.agent_id !== me.id && <a className="btn icon soft" href={`tel:${o.agent.phone}`} aria-label={t.object.call}><Icon name="phone" /></a>}
+        {o.agent_id !== me.id && !gone && <a className="btn icon soft" href={`tel:${o.agent.phone}`} aria-label={t.object.call}><Icon name="phone" /></a>}
       </div>
     </section>
   );

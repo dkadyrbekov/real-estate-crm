@@ -5,6 +5,7 @@ import { isAdmin, requireStaff } from "@/lib/access";
 import { shortDate } from "@/lib/date";
 import { listOwners } from "@/lib/people";
 import { clean, fullName } from "@/lib/person";
+import { agentName } from "@/lib/object-text";
 import { formatPhone } from "@/lib/phone";
 import { More, pageSize, PeopleSearch } from "../people-parts";
 
@@ -27,7 +28,7 @@ export default async function OwnersPage({ searchParams }: PageProps<"/crm/owner
               <tr key={o.id} className="plain">
                 <td>
                   <Link href={`/crm/owners/${o.id}`}>{fullName(o) || t.object.noName}</Link>
-                  {o.agent_id !== me.id && <div className="small">{t.object.filters.agent}: {o.agent.full_name}</div>}
+                  {o.agent_id !== me.id && <div className="small">{t.object.filters.agent}: {agentName(t, o.agent)}</div>}
                   {o.note && <div className="muted small cutline">{o.note}</div>}
                 </td>
                 <td className="num">{formatPhone(o.phone)}</td>

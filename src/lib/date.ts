@@ -6,3 +6,10 @@ export function shortDate(iso: string, lang: Lang): string {
   const year = at.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
   return at.toLocaleDateString(lang === "kk" ? "kk-KZ" : "ru-RU", { day: "numeric", month: "long", year, timeZone: "Asia/Almaty" });
 }
+
+/** «24 дек., 16:20», для прошлых лет с годом. */
+export function shortTime(iso: string, lang: Lang): string {
+  const at = new Date(iso);
+  const year = at.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+  return at.toLocaleString(lang === "kk" ? "kk-KZ" : "ru-RU", { day: "numeric", month: "short", year, hour: "2-digit", minute: "2-digit", timeZone: "Asia/Almaty" });
+}

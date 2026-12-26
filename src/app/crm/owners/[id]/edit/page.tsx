@@ -10,5 +10,5 @@ export default async function EditOwnerPage({ params }: PageProps<"/crm/owners/[
   const owner = await getOwner((await params).id);
   if (!owner) notFound();
   const shared = (await ownerObjects(owner.id)).some((o) => o.is_shared);
-  return <OwnerForm lang={await currentLang()} owner={owner} agent={owner.agent_id} label={whoSees(await dict(), me, shared)} />;
+  return <OwnerForm lang={await currentLang()} owner={owner} agent={owner.agent_id} label={whoSees(await dict(), me, owner, shared)} />;
 }

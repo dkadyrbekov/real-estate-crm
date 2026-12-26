@@ -4,9 +4,9 @@ import { Icon } from "@/components/icons";
 import { Avatar, Photo } from "@/components/ui";
 import type { Dict } from "@/i18n";
 import { money } from "@/lib/object";
-import type { ObjectRow } from "@/lib/objects";
+import type { ObjectRow, Person } from "@/lib/objects";
 import { photoUrl } from "@/lib/photo-url";
-import { summary, whereText } from "@/lib/object-text";
+import { agentName, summary, whereText } from "@/lib/object-text";
 
 // Общее для страниц хозяев и клиентов.
 
@@ -51,8 +51,8 @@ export function ObjectsTable({ t, rows, last }: { t: Dict; rows: ObjectRow[]; la
   );
 }
 
-export function AgentName({ t, agent, me }: { t: Dict; agent: { id: string; full_name: string }; me: string }) {
-  return <span className="row" style={{ gap: 8 }}><Avatar name={agent.full_name} tone={agent.id === me ? "me" : ""} size={28} />{agent.full_name}{agent.id === me && `, ${t.people.you}`}</span>;
+export function AgentName({ t, agent, me }: { t: Dict; agent: Person; me: string }) {
+  return <span className="row" style={{ gap: 8 }}><Avatar name={agent.full_name} tone={agent.id === me ? "me" : ""} size={28} />{agentName(t, agent)}{agent.id === me && `, ${t.people.you}`}</span>;
 }
 
 const PAGE = 50;

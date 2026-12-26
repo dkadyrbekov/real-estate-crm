@@ -9,5 +9,5 @@ export default async function EditClientPage({ params }: PageProps<"/crm/clients
   const me = await requireStaff();
   const client = await getClient((await params).id);
   if (!client) notFound();
-  return <ClientForm lang={await currentLang()} client={client} label={whoSees(await dict(), me)} />;
+  return <ClientForm lang={await currentLang()} client={client} label={whoSees(await dict(), me, client)} />;
 }

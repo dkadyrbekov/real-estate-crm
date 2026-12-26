@@ -19,6 +19,7 @@ function explain(t: Dict, error: PostgrestError): FormState {
   if (error.code === "42501") return { error: t.errors.forbidden };
   if (error.code === "23505") return { error: t.errors.taken };
   if (error.message === "slots_in_use") return { error: t.errors.slotsInUse };
+  if (error.message === "not_dismissed") return { error: t.errors.stale };
   if (error.message === "not_ready") return { error: t.errors.notReady };
   return { error: t.errors.failed };
 }
@@ -119,4 +120,34 @@ export async function setRole(id: string, role: "admin" | "agent") {
 }
 export async function transferOwnership(id: string) {
   return call("transfer_ownership", { p_user: id });
+}
+
+export async function dismissStaff(id: string): Promise<FormState> {
+  const result = await call("dismiss_staff", { p_user: id });
+  if (!result.error) return result;
+  // Кнопку могли нажать в старой вкладке, когда сотрудник уже уволен.
+  const { data } = await (await supabaseUser()).from("profiles").select("status").eq("id", id).maybeSingle();
+  return data?.status === "dismissed" ? { error: (await dict()).errors.stale } : result;
+}
+export async function restoreStaff(id: string) {
+  return call("restore_staff", { p_user: id });
+}
+
+/** Записи уволенного: открыть всем, закрыть обратно или передать одному агенту. */
+export async function decideRecords(id: string, _: FormState, data: FormData): Promise<FormState> {
+  const t = await dict();
+  await requireAdmin();
+  const choice = data.get("choice");
+  const db = await supabaseUser();
+  const { error } = choice === "transfer"
+    ? await db.rpc("transfer_records", { p_user: id, p_to: text(data, "to") })
+    : await db.rpc("set_records_shared", { p_user: id, p_shared: choice === "open" });
+  if (error) {
+    if (error.code === "42501") return { error: t.errors.forbidden };
+    if (error.message === "not_dismissed") return { error: t.errors.stale };
+    if (error.message === "bad_agent") return { error: t.errors.badAgent };
+    return { error: error.code === "23514" ? t.errors.longNotes : t.errors.failed };
+  }
+  revalidatePath("/crm", "layout");
+  return { done: t.staff.records.done[choice === "transfer" ? "transfer" : choice === "open" ? "open" : "close"] };
 }

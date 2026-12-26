@@ -5,7 +5,7 @@ import { Form } from "@/components/form";
 import { Icon } from "@/components/icons";
 import { Private } from "@/components/ui";
 import { getDict, type Lang } from "@/i18n";
-import type { Contact } from "@/lib/person";
+import { NOTE_LIMIT, type Contact } from "@/lib/person";
 import { ContactFields } from "../contact-fields";
 import { saveOwner } from "../people-actions";
 
@@ -20,7 +20,7 @@ export function OwnerForm({ lang, owner, agent, label }: { lang: Lang; owner: Co
       <Form action={saveOwner.bind(null, owner?.id ?? null)} submit={t.common.save}>
         <Private label={label}>
           <ContactFields t={t} person={owner} owner={{ agent }} />
-          <label className="f"><span>{t.people.note}</span><textarea name="note" rows={4} maxLength={2000} defaultValue={owner?.note ?? ""} placeholder={t.owners.noteHint} /></label>
+          <label className="f"><span>{t.people.note}</span><textarea name="note" rows={4} maxLength={NOTE_LIMIT.owner} defaultValue={owner?.note ?? ""} placeholder={t.owners.noteHint} /></label>
         </Private>
       </Form>
     </div>

@@ -27,18 +27,21 @@ export function readNumber(raw: string | null): number | null {
   return Number(/^\d{1,3}([.,]\d{3})+$/.test(plain) ? plain.replace(/[.,]/g, "") : plain.replace(",", ".")) * (million ? 1e6 : 1);
 }
 
-export function parseContact(form: FormData): Parsed {
+/** Заметка хозяина длиннее клиентской: при передаче записей заметки складываются. */
+export const NOTE_LIMIT = { owner: 10_000, client: 2000 };
+
+export function parseContact(form: FormData, limit = NOTE_LIMIT.owner): Parsed {
   const [first_name, last_name, note, second] = [text(form, "first_name"), text(form, "last_name"), text(form, "note"), text(form, "phone2")];
   const [phone, phone2] = [parsePhone(text(form, "phone") ?? ""), second && parsePhone(second)];
   const data = { first_name, last_name, phone, phone2, note };
   if (!phone) return { data, error: "phone" };
   if (second && !phone2) return { data, error: "phone2" };
   if ([first_name, last_name].some((name) => name && name.length > 60)) return { data, error: "name" };
-  return note && note.length > 2000 ? { data, error: "note" } : { data };
+  return note && note.length > limit ? { data, error: "note" } : { data };
 }
 
 export function parseClient(form: FormData): Parsed {
-  const contact = parseContact(form);
+  const contact = parseContact(form, NOTE_LIMIT.client);
   const list = (key: string, allowed: readonly string[]) => allowed.filter((x) => form.getAll(key).includes(x));
   const deal: Deal = form.get("deal") === "rent" ? "rent" : "sale";
   const typed = readNumber(text(form, "price_max"));

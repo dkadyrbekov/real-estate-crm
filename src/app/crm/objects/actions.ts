@@ -3,8 +3,10 @@
 import { randomUUID } from "node:crypto";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { dict } from "@/i18n/server";
-import { requireStaff } from "@/lib/access";
+import { requireAdmin, requireStaff } from "@/lib/access";
+import type { FormState } from "@/lib/form-state";
 import { parseObject, STATUSES, type FieldErrors, type Status, type Values } from "@/lib/object";
 import { parsePhone } from "@/lib/phone";
 import { photoPath, type PhotoRef } from "@/lib/photo-url";
@@ -33,7 +35,7 @@ export async function saveObject(id: number | null, values: Values): Promise<{ i
   return { id: saved.data as number };
 }
 
-export type FoundOwner = { first_name: string | null; last_name: string | null; phone2: string | null; visible: boolean; agent: { id: string; name: string; phone: string } };
+export type FoundOwner = { first_name: string | null; last_name: string | null; phone2: string | null; visible: boolean; agent: { id: string; name: string; phone: string; dismissed: boolean } };
 
 /** Кто уже ведёт хозяина с этим телефоном. Чужого хозяина база не раскрывает, только коллегу. */
 export async function findOwner(raw: string): Promise<FoundOwner[]> {
@@ -44,10 +46,12 @@ export async function findOwner(raw: string): Promise<FoundOwner[]> {
   const { data } = await db.rpc("find_owner", { p_phone: phone });
   const rows = (data ?? []) as (Omit<FoundOwner, "agent"> & { agent_id: string; agent_name: string })[];
   if (!rows.length) return [];
-  const { data: agents } = await db.from("profiles").select("id, phone").in("id", rows.map((r) => r.agent_id));
-  return rows.map(({ agent_id, agent_name, ...owner }) => ({
-    ...owner, agent: { id: agent_id, name: agent_name, phone: agents?.find((a) => a.id === agent_id)?.phone ?? "" },
-  }));
+  const { data: agents } = await db.from("profiles").select("id, phone, status").in("id", rows.map((r) => r.agent_id));
+  return rows.map(({ agent_id, agent_name, ...owner }) => {
+    const agent = agents?.find((a) => a.id === agent_id);
+    const dismissed = agent?.status === "dismissed";
+    return { ...owner, agent: { id: agent_id, name: agent_name, phone: dismissed ? "" : agent?.phone ?? "", dismissed } };
+  });
 }
 
 const isFile = (value: unknown): value is File => value instanceof File && value.type === "image/jpeg" && value.size > 0;
@@ -122,4 +126,39 @@ export async function setShared(id: number, shared: boolean): Promise<Result> {
   if (error) return explain(error);
   revalidatePath("/crm/objects", "layout");
   return {};
+}
+
+export async function setAgent(id: number, _: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const { error } = await (await supabaseUser()).rpc("set_object_agent", { p_id: id, p_to: String(form.get("agent") ?? "") });
+  if (error?.message === "bad_agent") return { error: (await dict()).errors.badAgent };
+  if (error?.code === "23514") return { error: (await dict()).errors.longNotes };
+  if (error) return explain(error);
+  revalidatePath("/crm", "layout");
+  return {};
+}
+
+/**
+ * Насовсем. Сначала файлы: если хранилище не ответит, объект останется и удаление можно повторить.
+ * До них архив: оборвётся на середине, и на сайте не окажется квартиры без фото.
+ */
+export async function deleteObject(id: number): Promise<FormState> {
+  const t = await dict();
+  await requireAdmin();
+  const db = await supabaseUser();
+  const archived = await db.rpc("set_object_status", { p_id: id, p_status: "archived" });
+  if (archived.error) return explain(archived.error);
+  for (const bucket of ["photos", "videos", "documents"]) {
+    const files = db.storage.from(bucket);
+    const { data, error } = await files.list(String(Number(id)), { limit: 1000 });
+    const failed = error ?? (data.length ? (await files.remove(data.map((file) => `${Number(id)}/${file.name}`))).error : null);
+    if (failed) {
+      revalidatePath("/crm", "layout");
+      return { error: t.object.manage.removeFailed };
+    }
+  }
+  const { error } = await db.rpc("delete_object", { p_id: id });
+  if (error) return explain(error);
+  revalidatePath("/crm", "layout");
+  redirect("/crm/objects");
 }
