@@ -40,19 +40,22 @@ export default async function StaffCardPage({ params }: PageProps<"/crm/staff/[i
 
   if (person.dismissed_at) {
     const { records: r } = t.staff;
+    const all = records ? records.objects + records.owners + records.clients : 0;
+    const state = !records?.closed ? "open" : records.closed === all ? "closed" : "mixed";
     return (
       <>
         {top}
+        <p className="muted">{t.roles[person.role]}, <span className="num">{formatPhone(person.phone)}</span></p>
         <div className="stack" style={{ maxWidth: 680, gap: 18 }}>
           <Note icon="lock">
             <p className="strong">{t.staff.closedOn(shortDate(person.dismissed_at, lang))}</p>
-            <p>{!records ? r.none : records.closed > 0 ? r.closed : r.open}</p>
+            <p>{!records ? r.none : state === "mixed" ? r.mixed(records.closed, all) : state === "open" ? r.open : manage ? r.closed : r.closedOwner}</p>
           </Note>
           {records && (
             <>
-              <h2>{r.title}</h2>
+              {manage && <h2>{r.title}</h2>}
               <p>{r.count(records.objects, records.owners, records.clients)}</p>
-              {manage && <RecordsForm lang={lang} id={id} closed={records.closed} agents={await activeStaff()} />}
+              {manage && <RecordsForm lang={lang} id={id} state={state} agents={await activeStaff()} />}
             </>
           )}
           {manage ? (

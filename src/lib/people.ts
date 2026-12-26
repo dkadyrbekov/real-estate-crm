@@ -85,12 +85,14 @@ export async function clientObjects(id: number, limit: number): Promise<{ rows: 
   return { rows: data as unknown as ObjectRow[], total: count ?? 0 };
 }
 
-export type Match = { phone: string; owners: { owner_id: number; first_name: string | null; last_name: string | null; agent_id: string; agent_name: string; objects: number }[] };
+export type Match = { phone: string; owners: { owner_id: number; first_name: string | null; last_name: string | null; agent_id: string; agent_name: string; objects: number; status: Person["status"] }[] };
 
 /** Один телефон у хозяев разных агентов, только для администратора. */
 export async function ownerMatches(): Promise<Match[]> {
-  const { data, error } = await (await supabaseUser()).rpc("owner_matches");
+  const db = await supabaseUser();
+  const [{ data, error }, gone] = await Promise.all([db.rpc("owner_matches"), db.from("profiles").select("id").eq("status", "dismissed")]);
   fail("Совпадения", error);
+  fail("Уволенные", gone.error);
   const byPhone = Map.groupBy(data as (Match["owners"][number] & { phone: string })[], (row) => row.phone);
-  return [...byPhone].map(([phone, owners]) => ({ phone, owners }));
+  return [...byPhone].map(([phone, owners]) => ({ phone, owners: owners.map((o) => ({ ...o, status: gone.data?.some((p) => p.id === o.agent_id) ? "dismissed" : "active" })) }));
 }

@@ -84,14 +84,25 @@ test("увольнение, решение о записях, история, с
     await admin.getByRole("link", { name: "Решить, что с ними" }).click();
     await admin.getByRole("button", { name: "Открыть всем" }).click();
     await expect(admin.getByText("Записи открыты всем агентам.")).toBeVisible();
-    await expect(admin.getByRole("radio", { name: /Снова закрыть/ })).toBeChecked();
+    await expect(admin.getByRole("radio", { name: /Закрыть от агентов/ })).toBeChecked();
     await aigul.goto("/crm/clients");
     await aigul.getByRole("link", { name: "Мадина Алиева" }).click();
     await expect(aigul.getByText("Видят все агенты: администратор открыл эту запись")).toBeVisible();
     await shot(aigul, "client-shared");
+    await aigul.getByRole("link", { name: "Изменить" }).click();
+    await expect(aigul.getByText("Видят все агенты: администратор открыл эту запись").first()).toBeVisible();
     await aigul.goto(`/crm/objects/${sale}`);
     await expect(aigul.getByText("Марат Сейтов")).toBeVisible();
     await expect(aigul.getByText("Объект открыт всем агентам")).toBeVisible();
+    // Закрыли один объект: карточка говорит, что открыто не всё, и даёт все три выбора.
+    await admin.goto(`/crm/objects/${rent}`);
+    await confirm(admin, "Закрыть от других агентов");
+    await expect(admin.getByRole("button", { name: "Сделать общедоступным" })).toBeVisible();
+    await admin.goto(`/crm/staff/${ids.dinara}`);
+    await expect(admin.getByText("Закрыто от других агентов записей: 1 из 4.")).toBeVisible();
+    await expect(admin.getByRole("radio")).toHaveCount(3);
+    await shot(admin, "records-mixed");
+    await admin.getByText("Закрыть от агентов").click();
     await admin.getByRole("button", { name: "Закрыть", exact: true }).click();
     await expect(admin.getByText("Записи закрыты.", { exact: true })).toBeVisible();
     await aigul.reload();

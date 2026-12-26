@@ -4,6 +4,7 @@ import { dict } from "@/i18n/server";
 import { isAdmin, requireStaff } from "@/lib/access";
 import { listClients } from "@/lib/people";
 import { clean, CLIENT_STATUSES, fullName } from "@/lib/person";
+import { agentName } from "@/lib/object-text";
 import { formatPhone } from "@/lib/phone";
 import { More, pageSize, PeopleSearch } from "../people-parts";
 import { budgetText, roomsText } from "./texts";
@@ -35,7 +36,7 @@ export default async function ClientsPage({ searchParams }: PageProps<"/crm/clie
                   <td>
                     <Link href={`/crm/clients/${c.id}`}>{fullName(c) || t.object.noName}</Link>
                     <div className="muted small num">{formatPhone(c.phone)}</div>
-                    {c.agent_id !== me.id && <div className="small">{t.object.filters.agent}: {c.agent.full_name}</div>}
+                    {c.agent_id !== me.id && <div className="small">{t.object.filters.agent}: {agentName(t, c.agent)}</div>}
                   </td>
                   <td>{t.clients.deal[c.deal]}{rooms && `, ${t.clients.rooms(rooms)}`}</td>
                   <td>{budgetText(t, c) || t.clients.anyBudget}</td>

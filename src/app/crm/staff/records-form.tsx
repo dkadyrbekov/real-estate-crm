@@ -7,10 +7,10 @@ import { decideRecords } from "./actions";
 
 type Choice = keyof Dict["staff"]["records"]["choice"];
 
-/** Что делать с записями уволенного. closed: сколько из них закрыто от агентов. */
-export function RecordsForm({ lang, id, closed, agents }: { lang: Lang; id: string; closed: number; agents: { id: string; full_name: string }[] }) {
+/** Что делать с записями уволенного. state: закрыты от агентов, открыты им или часть так, часть так. */
+export function RecordsForm({ lang, id, state, agents }: { lang: Lang; id: string; state: "closed" | "open" | "mixed"; agents: { id: string; full_name: string }[] }) {
   const t = getDict(lang).staff.records;
-  const choices: Choice[] = closed > 0 ? ["open", "transfer"] : ["close", "transfer"];
+  const choices: Choice[] = [...(state !== "open" ? ["open" as const] : []), ...(state !== "closed" ? ["close" as const] : []), "transfer"];
   const [choice, choose] = useState<Choice>(choices[0]!);
   // После решения открытое меняется на закрытое и наоборот.
   const now = choices.includes(choice) ? choice : choices[0]!;

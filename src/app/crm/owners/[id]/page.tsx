@@ -9,7 +9,7 @@ import { getOwner, ownerObjects } from "@/lib/people";
 import { fullName } from "@/lib/person";
 import { formatPhone } from "@/lib/phone";
 import { findOwner } from "../../objects/actions";
-import { statusText } from "@/lib/object-text";
+import { agentName, statusText } from "@/lib/object-text";
 import { ObjectsTable, PersonTop } from "../../people-parts";
 import { whoSees } from "../who-sees";
 
@@ -20,7 +20,9 @@ export default async function OwnerPage({ params }: PageProps<"/crm/owners/[id]"
   if (!owner) notFound();
   const [rows, lang] = [await ownerObjects(owner.id), await currentLang()];
   const mine = owner.agent_id === me.id;
-  const others = mine ? [...new Set((await Promise.all([owner.phone, owner.phone2 ?? ""].map(findOwner))).flat().filter((o) => o.agent.id !== me.id).map((o) => o.agent.name))] : [];
+  const found = mine ? (await Promise.all([owner.phone, owner.phone2 ?? ""].map(findOwner))).flat().filter((o) => o.agent.id !== me.id) : [];
+  const names = (dismissed: boolean) => [...new Set(found.filter((o) => o.agent.dismissed === dismissed).map((o) => o.agent.name))].join(", ");
+  const [others, gone] = [names(false), names(true)];
   return (
     <>
       <PersonTop t={t} back="/crm/owners" title={fullName(owner) || t.object.noName} phone={owner.phone} edit={`/crm/owners/${owner.id}/edit`} />
@@ -31,12 +33,12 @@ export default async function OwnerPage({ params }: PageProps<"/crm/owners/[id]"
           {mine && <Link className="btn line" style={{ alignSelf: "flex-start" }} href={`/crm/objects/new?owner=${owner.id}`}><Icon name="plus" />{t.owners.addFlat}</Link>}
         </div>
         <aside className="stack">
-          {others.length > 0 && <Note icon="warn" tone="warn"><p className="strong">{t.object.form.ownerOther(others.join(", "))}</p><p>{t.owners.alsoText}</p></Note>}
-          <Private label={owner.is_shared ? t.people.sharedSees : whoSees(t, me, rows.some((o) => o.is_shared))}>
+          {(others || gone) && <Note icon="warn" tone="warn">{others && <p className="strong">{t.object.form.ownerOther(others)}</p>}{gone && <p className="strong">{t.object.form.ownerGone(gone)}</p>}<p>{t.owners.alsoText}</p></Note>}
+          <Private label={whoSees(t, me, owner, rows.some((o) => o.is_shared))}>
             <Facts rows={[
               [t.owners.main, <a key="1" className="num" href={`tel:${owner.phone}`}>{formatPhone(owner.phone)}</a>],
               [t.owners.second, owner.phone2 && <a key="2" className="num" href={`tel:${owner.phone2}`}>{formatPhone(owner.phone2)}</a>],
-              [t.object.filters.agent, !mine && owner.agent.full_name],
+              [t.object.filters.agent, !mine && agentName(t, owner.agent)],
               [t.people.added, shortDate(owner.created_at, lang)], [t.people.changed, shortDate(owner.updated_at, lang)],
             ]} />
             {owner.note && <p style={{ whiteSpace: "pre-line" }}>{owner.note}</p>}

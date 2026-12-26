@@ -32,7 +32,7 @@ export default async function StaffPage() {
               {p.dismissed_at ? (
                 <td>
                   <span className="st off"><Icon name="lock" size={18} />{t.staff.noAccess}</span>
-                  {own && <div><Link className="btn line sm" href={`/crm/staff/${p.id}`}>{own.closed > 0 ? t.staff.records.decide : t.staff.records.opened}</Link></div>}
+                  {own && <div><Link className="btn line sm" href={`/crm/staff/${p.id}`}>{own.closed === 0 ? t.staff.records.opened : me.role === "owner" || p.role === "agent" ? t.staff.records.decide : t.staff.records.ownerDecides}</Link></div>}
                 </td>
               ) : <td>
                 <span className="mob">{t.staff.devices}: </span>

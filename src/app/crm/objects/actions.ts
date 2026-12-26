@@ -20,8 +20,6 @@ async function explain(error: PostgrestError): Promise<{ error: string }> {
   const t = await dict();
   if (error.message === "owner_hidden") return { error: t.object.err.ownerHidden };
   if (error.code === "42501") return { error: t.errors.forbidden };
-  if (error.message === "bad_agent") return { error: t.errors.badAgent };
-  if (error.code === "23514") return { error: t.errors.longNotes };
   if (error.message === "too_many_photos") return { error: t.object.err.tooManyPhotos };
   return { error: t.errors.failed };
 }
@@ -133,21 +131,31 @@ export async function setShared(id: number, shared: boolean): Promise<Result> {
 export async function setAgent(id: number, _: FormState, form: FormData): Promise<FormState> {
   await requireAdmin();
   const { error } = await (await supabaseUser()).rpc("set_object_agent", { p_id: id, p_to: String(form.get("agent") ?? "") });
+  if (error?.message === "bad_agent") return { error: (await dict()).errors.badAgent };
+  if (error?.code === "23514") return { error: (await dict()).errors.longNotes };
   if (error) return explain(error);
   revalidatePath("/crm", "layout");
   return {};
 }
 
-/** Насовсем. Сначала файлы: если хранилище не ответит, объект останется и удаление можно повторить. */
+/**
+ * Насовсем. Сначала файлы: если хранилище не ответит, объект останется и удаление можно повторить.
+ * До них архив: оборвётся на середине, и на сайте не окажется квартиры без фото.
+ */
 export async function deleteObject(id: number): Promise<FormState> {
   const t = await dict();
   await requireAdmin();
   const db = await supabaseUser();
+  const archived = await db.rpc("set_object_status", { p_id: id, p_status: "archived" });
+  if (archived.error) return explain(archived.error);
   for (const bucket of ["photos", "videos", "documents"]) {
     const files = db.storage.from(bucket);
     const { data, error } = await files.list(String(Number(id)), { limit: 1000 });
-    if (error) return { error: t.errors.failed };
-    if (data.length && (await files.remove(data.map((file) => `${Number(id)}/${file.name}`))).error) return { error: t.errors.failed };
+    const failed = error ?? (data.length ? (await files.remove(data.map((file) => `${Number(id)}/${file.name}`))).error : null);
+    if (failed) {
+      revalidatePath("/crm", "layout");
+      return { error: t.object.manage.removeFailed };
+    }
   }
   const { error } = await db.rpc("delete_object", { p_id: id });
   if (error) return explain(error);

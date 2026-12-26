@@ -73,8 +73,8 @@ export async function objectsById(ids: number[]): Promise<ObjectRow[]> {
 }
 
 /** Агенты для фильтра. */
-export async function listAgents(): Promise<{ id: string; full_name: string }[]> {
-  const { data, error } = await (await supabaseUser()).from("profiles").select("id, full_name").order("full_name");
+export async function listAgents(): Promise<Omit<Person, "phone">[]> {
+  const { data, error } = await (await supabaseUser()).from("profiles").select("id, full_name, status").order("full_name");
   if (error) throw new Error(`Агенты: ${error.code}`);
   return data;
 }

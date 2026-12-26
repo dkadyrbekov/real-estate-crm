@@ -27,3 +27,7 @@ export const tagsOf = (t: Dict, o: Pick<Details, "features" | "appliances" | "te
     ...o.tenants.map((x) => list.tenants[x as keyof typeof list.tenants]),
   ];
 };
+
+/** Имя агента, у уволенного с пометкой. */
+export const agentName = (t: Dict, agent: { full_name: string; status: "active" | "dismissed" }) =>
+  agent.status === "dismissed" ? `${agent.full_name} (${t.staff.notWorking})` : agent.full_name;
