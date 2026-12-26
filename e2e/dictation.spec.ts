@@ -58,13 +58,23 @@ test("диктовка заполняет форму, а поверх запол
     await expect(field(page, "owner_first_name")).toHaveValue("Марат");
     await expect(field(page, "complex")).toHaveValue("");
     await expect(page.getByRole("button", { name: "Балкон" })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByText("Проверьте: расслышали не точно")).toHaveCount(1);
+    await expect(page.getByText("Проверьте: расслышали неточно")).toHaveCount(1);
     await shot(page, "voice-result-phone");
+  });
+
+  await test.step("вторая запись дополняет первую: отметка и набранное руками остаются", async () => {
+    await field(page, "note").fill("Ключи у соседки.");
+    next = { text: "Высота потолков три метра, звонить после шести.", heard: { ceiling: 3, note: "Звонить после шести.", has: none, has_not: none, unsure: [] } };
+    await speak(page, "Надиктовать ещё");
+    await finish(page);
+    await expect(page.getByText("Заполнено с голоса, полей: 21. Проверьте отмеченные: 1")).toBeVisible();
+    await expect(page.getByText(TEXT)).toBeVisible();
+    await expect(field(page, "note")).toHaveValue("Ключи у соседки.\nЗвонить после шести.");
   });
 
   await test.step("поправил сам, отметка ушла, объект сохраняется", async () => {
     await field(page, "floors").fill("10");
-    await expect(page.getByText("Проверьте: расслышали не точно")).toHaveCount(0);
+    await expect(page.getByText("Проверьте: расслышали неточно")).toHaveCount(0);
     await page.getByRole("button", { name: "Сохранить объект" }).click();
     await page.waitForURL(/\/crm\/objects\/\d+$/);
   });
@@ -79,6 +89,13 @@ test("диктовка заполняет форму, а поверх запол
     await expect(field(page, "price")).toHaveValue(/28.000.000/);
     await expect(field(page, "floors")).toHaveValue("10");
     await expect(field(page, "final_price")).toHaveValue(/27.000.000/);
+    // Другой номер и другое имя: фамилия прежнего хозяина к новому не попадает.
+    next = { text: "Хозяйка теперь Гульнара, 8 700 000 31 08.", heard: { owner_first_name: "Гульнара", owner_phone: "87000003108", has: none, has_not: none, unsure: [] } };
+    await speak(page, "Надиктовать ещё");
+    await finish(page);
+    await expect(field(page, "owner_phone")).toHaveValue("+7 700 000 31 08");
+    await expect(field(page, "owner_first_name")).toHaveValue("Гульнара");
+    await expect(field(page, "owner_last_name")).toHaveValue("");
   });
 
   await test.step("по-казахски", async () => {
@@ -103,6 +120,11 @@ test("сбой не теряет запись, лимит и чужие закр
     next = { text: TEXT, heard: FLAT };
     await speak(page);
     await shot(page, "voice-record");
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+    }
+    await expect(page.getByRole("timer")).toBeVisible();
     await page.context().setOffline(true);
     await finish(page);
     await expect(page.getByText(/Пропал интернет/)).toBeVisible();

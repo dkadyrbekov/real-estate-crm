@@ -136,6 +136,11 @@ describe("диктовка", () => {
     expect(Object.keys(patch).sort()).toEqual(["features", "price"]);
     expect(patch.features).toEqual(["balcony", "parking"]);
   });
+  it("описание и заметку дополняет, а телефон показывает как в форме", () => {
+    const now = { ...emptyValues("sale"), description: "Светлая квартира.", note: "Ключи у соседки." };
+    const { patch } = applyHeard(now, heard({ description: "Окна во двор.", note: "Ключи у соседки.", owner_phone2: "87000004568" }), true);
+    expect(patch).toMatchObject({ description: "Светлая квартира.\nОкна во двор.", note: "Ключи у соседки.", owner_phone2: "+7 700 000 45 68" });
+  });
   it("вид сделки меняет только в новом объекте, а поля чужой сделки не заполняет", () => {
     const rent = heard({ deal: "rent", deposit: 180000 });
     expect(applyHeard(emptyValues("sale"), rent, true).patch).toMatchObject({ deal: "rent", deposit: groups(180000) });

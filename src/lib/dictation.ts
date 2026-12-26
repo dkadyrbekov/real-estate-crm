@@ -1,3 +1,4 @@
+import { formatPhone, parsePhone } from "./phone";
 import { CHOICES, LISTS, parseObject, toValues, type Deal, type Field, type ListField, type TextField, type Values } from "./object";
 
 // Диктовка: как услышанное ложится в форму. Что просим у модели, в dictation-prompt.ts.
@@ -21,8 +22,11 @@ export function applyHeard(now: Values, heard: Heard, canChangeDeal: boolean): D
   const text = toValues({ deal: patch.deal ?? now.deal, ...given });
   const filled: Field[] = [];
   for (const key of Object.keys(given) as TextField[]) {
-    // Телефон показываем как услышан: не разобрался, человек увидит и поправит.
     patch[key] = text[key];
+    // Неполный телефон показываем как услышан: человек увидит и поправит.
+    if (key === "owner_phone" || key === "owner_phone2") patch[key] = formatPhone(parsePhone(text[key]) ?? "") || text[key];
+    // Описание и заметку дополняем: набранное руками диктовка не стирает.
+    if ((key === "description" || key === "note") && now[key].trim()) patch[key] = now[key].includes(text[key]) ? now[key] : `${now[key].trimEnd()}\n${text[key]}`;
     filled.push(key);
   }
   for (const key of LIST_FIELDS) {

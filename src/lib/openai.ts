@@ -47,5 +47,10 @@ export async function understand(text: string, deal: Deal): Promise<Heard> {
   const parts = (answer.output as { content?: { type: string; text?: string }[] }[]).flatMap((x) => x.content ?? []);
   const json = parts.find((x) => x.type === "output_text")?.text;
   if (!json) throw new Error("OpenAI /responses: пустой ответ");
-  return JSON.parse(json) as Heard;
+  try {
+    return JSON.parse(json) as Heard;
+  } catch {
+    // Сообщение JSON.parse цитирует текст, в журнале ему не место.
+    throw new Error("OpenAI /responses: ответ оборван");
+  }
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
+import { Note } from "@/components/ui";
 import type { Dict } from "@/i18n";
 import type { Heard } from "@/lib/dictation";
 import type { Deal } from "@/lib/object";
@@ -27,6 +28,15 @@ function stopwatch() {
 
 async function openTake(): Promise<Take> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  try {
+    return await prepare(stream);
+  } catch (error) {
+    for (const track of stream.getTracks()) track.stop();
+    throw error;
+  }
+}
+
+async function prepare(stream: MediaStream): Promise<Take> {
   const mimeType = ["audio/webm;codecs=opus", "audio/mp4"].find((type) => MediaRecorder.isTypeSupported(type));
   // Речи хватает 32 кбит/с: пять минут весят чуть больше мегабайта.
   const recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32_000 });
@@ -57,6 +67,7 @@ export function Dictation({ t, deal, again, disabled, onHeard }: { t: Texts; dea
   const dialog = useRef<HTMLDialogElement>(null);
   const take = useRef<Take>(null);
   const voice = useRef<Blob>(null);
+  const open = useRef(false);
   /** Номер попытки: всё, что пришло от прошлой, не нужно. */
   const attempt = useRef(0);
 
@@ -71,6 +82,7 @@ export function Dictation({ t, deal, again, disabled, onHeard }: { t: Texts; dea
     drop();
     voice.current = null;
     setStage("closed");
+    open.current = false;
     dialog.current?.close();
   }
 
@@ -81,6 +93,7 @@ export function Dictation({ t, deal, again, disabled, onHeard }: { t: Texts; dea
     setSeconds(0);
     setBars(SILENT);
     setStage("wait");
+    open.current = true;
     if (!dialog.current?.open) dialog.current?.showModal();
     let opened: Take;
     try {
@@ -154,8 +167,8 @@ export function Dictation({ t, deal, again, disabled, onHeard }: { t: Texts; dea
   return (
     <>
       <button type="button" className="btn line sm" style={{ alignSelf: "flex-start" }} disabled={disabled} onClick={() => void record()}><Icon name="mic" />{again ? t.again : t.start}</button>
-      {/* Случайный Esc не должен стереть наговоренное: закрывает только кнопка. */}
-      <dialog ref={dialog} className="talk" aria-labelledby="talk" onCancel={(event) => event.preventDefault()}>
+      {/* Случайный Esc или «Назад» не должны стереть наговоренное: закрывает только кнопка. Повторный Esc браузер отменить не даёт, тогда открываем снова. */}
+      <dialog ref={dialog} className="talk" aria-labelledby="talk" onCancel={(event) => event.preventDefault()} onClose={() => { if (open.current) dialog.current?.showModal(); }}>
         <div className={failed || stage === "sending" ? undefined : "tall"}>
           <div className="row between">
             <h2 id="talk" aria-live="polite">{title}</h2>
@@ -163,8 +176,9 @@ export function Dictation({ t, deal, again, disabled, onHeard }: { t: Texts; dea
           </div>
           {failed ? (
             <>
-              <p role="alert">{t.why[stage]}</p>
-              {(stage === "network" || stage === "service") && <button type="button" className="btn wide" onClick={() => void send()}>{t.retry}</button>}
+              <Note icon="warn" tone="warn"><p>{t.why[stage]}</p></Note>
+              {stage === "access" && <a className="btn line wide" href="/login" target="_blank" rel="noreferrer">{t.login}</a>}
+              {(stage === "network" || stage === "service" || stage === "access") && <button type="button" className="btn wide" onClick={() => void send()}>{t.retry}</button>}
               {(stage === "mic" || stage === "empty") && <button type="button" className="btn wide" onClick={() => void record()}>{stage === "mic" ? t.micRetry : t.restart}</button>}
               <button type="button" className="btn line wide" onClick={close}><Icon name="edit" />{t.manual}</button>
             </>
