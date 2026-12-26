@@ -20,22 +20,32 @@ async function save(db: SupabaseClient, data: Record<string, unknown>, id: numbe
   if (result.error) throw result.error;
   return result.data as number;
 }
-const hidden = (db: SupabaseClient, id: number) => db.from("object_private").select("house, final_price, note, owners(phone)").eq("object_id", id);
+const hidden = (db: SupabaseClient, id: number) => db.rpc("object_closed", { p_ids: [id] });
+const ownersOf = async (agent: string) =>
+  (await server().from("owners").select("first_name, last_name, object_private(object_id)").eq("agent_id", agent)).data!;
 
 describe("закрытые данные", () => {
   it("свой агент и администратор видят всё, чужой только открытое", async () => {
     const [mine, other, admin] = [await user("agent"), await user("agent"), await user("admin")];
     const phone = randomPhone();
     const id = await save(mine.db, flat(phone));
-    const full = [{ house: "15А", final_price: 27_000_000, note: "ключи у соседки", owners: { phone } }];
-    expect((await hidden(mine.db, id)).data).toEqual(full);
-    expect((await hidden(admin.db, id)).data).toEqual(full);
+    const full = [{ house: "15А", flat: "47", final_price: 27_000_000, note: "ключи у соседки", owner_phone: phone }];
+    expect((await hidden(mine.db, id)).data).toMatchObject(full);
+    expect((await hidden(admin.db, id)).data).toMatchObject(full);
 
     expect((await other.db.from("objects").select("price, street, agent_id").eq("id", id)).data).toEqual([
       { price: 28_500_000, street: "мкр Нурсат", agent_id: mine.id },
     ]);
     expect((await hidden(other.db, id)).data).toEqual([]);
-    expect((await other.db.from("owners").select("*")).data).toEqual([]);
+  });
+
+  it("таблицы с закрытым не читаются даже владельцем данных, в том числе приблизительным счётом", async () => {
+    const mine = await user("agent");
+    await save(mine.db, flat());
+    for (const table of ["owners", "object_private"]) {
+      expect((await mine.db.from(table).select("*")).error?.code, table).toBe(FORBIDDEN);
+      expect((await mine.db.from(table).select("*", { count: "planned" })).count, table).toBeNull();
+    }
   });
 
   it("открытая таблица не содержит закрытых колонок", async () => {
@@ -51,8 +61,10 @@ describe("закрытые данные", () => {
     const { client } = await signIn(mine);
     for (const table of ["objects", "object_private", "owners", "object_photos"]) {
       expect((await guest().from(table).select("*")).error?.code, table).toBe(FORBIDDEN);
-      expect((await client.from(table).select("*")).data, table).toEqual([]);
+      expect((await client.from(table).select("*")).data ?? [], table).toEqual([]);
     }
+    expect((await client.rpc("object_closed", { p_ids: [1001, 1002, 1003] })).data).toEqual([]);
+    expect((await guest().rpc("object_closed", { p_ids: [1001] })).error?.code).toBe(FORBIDDEN);
     expect((await client.rpc("save_object", { p_id: null, p_data: flat() })).error?.code).toBe(FORBIDDEN);
     expect((await guest().rpc("find_owner", { p_phone: "+77000000000" })).error?.code).toBe(FORBIDDEN);
   });
@@ -82,7 +94,7 @@ describe("правка", () => {
     await save(mine.db, flat(phone, { price: 27_900_000, owner_first_name: null, deal: "rent" }), id);
     const { data } = await mine.db.from("objects").select("agent_id, is_shared, status, price, deal").eq("id", id).single();
     expect(data).toEqual({ agent_id: mine.id, is_shared: false, status: "active", price: 27_900_000, deal: "sale" });
-    expect((await mine.db.from("owners").select("first_name, last_name")).data).toEqual([{ first_name: null, last_name: "Сейтов" }]);
+    expect(await ownersOf(mine.id)).toMatchObject([{ first_name: null, last_name: "Сейтов" }]);
     expect((await mine.db.rpc("set_object_status", { p_id: id, p_status: "closed" })).error).toBeNull();
   });
 
@@ -91,7 +103,7 @@ describe("правка", () => {
     for (const extra of [{ floor: 9, floors: 5 }, { district: "almaty" }, { features: ["pool"] }, { price: 0 }, { rooms: null }]) {
       expect((await mine.db.rpc("save_object", { p_id: null, p_data: flat(randomPhone(), extra) })).error, JSON.stringify(extra)).not.toBeNull();
     }
-    expect((await mine.db.from("owners").select("id")).data).toEqual([]);
+    expect(await ownersOf(mine.id)).toEqual([]);
   });
 });
 
@@ -101,7 +113,7 @@ describe("хозяева", () => {
     const phone = randomPhone();
     await save(mine.db, flat(phone));
     await save(mine.db, flat(phone, { deal: "rent", price: 150_000, owner_first_name: null, owner_last_name: null }));
-    expect((await mine.db.from("owners").select("first_name, object_private(object_id)")).data).toMatchObject([
+    expect(await ownersOf(mine.id)).toMatchObject([
       { first_name: "Марат", object_private: [{}, {}] },
     ]);
   });
@@ -116,7 +128,7 @@ describe("хозяева", () => {
     expect((await mine.db.rpc("find_owner", { p_phone: phone })).data).toMatchObject([{ first_name: "Марат", visible: true }]);
     // Запись коллеги не мешает завести своего хозяина с тем же телефоном.
     await save(other.db, flat(phone, { owner_first_name: "М." }));
-    expect((await other.db.from("owners").select("first_name")).data).toEqual([{ first_name: "М." }]);
+    expect(await ownersOf(other.id)).toMatchObject([{ first_name: "М." }]);
   });
 });
 
@@ -134,7 +146,6 @@ describe("общедоступный объект", () => {
     expect(data).toEqual({ price: 26_000_000, agent_id: mine.id, updated_by: other.id });
     await admin.db.rpc("set_object_shared", { p_id: open, p_shared: false });
     expect((await hidden(other.db, open)).data).toEqual([]);
-    expect((await other.db.from("owners").select("id")).data).toEqual([]);
   });
 
   it("через него нельзя вытащить другого хозяина этого агента", async () => {

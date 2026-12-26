@@ -114,17 +114,25 @@ alter table public.objects enable row level security;
 alter table public.object_private enable row level security;
 alter table public.object_photos enable row level security;
 revoke all on public.owners, public.objects, public.object_private, public.object_photos from anon, authenticated;
--- Пишут только функции ниже.
-grant select on public.owners, public.objects, public.object_private, public.object_photos to authenticated;
+-- Пишут только функции ниже. Закрытое и читают только функцией object_closed: при select приблизительный счёт
+-- PostgREST (count=planned) идёт мимо RLS, и по нему можно подбирать чужие телефоны и цены.
+grant select on public.objects, public.object_photos to authenticated;
 
 create policy "Объекты видят все сотрудники" on public.objects
   for select to authenticated using ((select private.is_staff()));
 create policy "Фото видят все сотрудники" on public.object_photos
   for select to authenticated using ((select private.is_staff()));
-create policy "Закрытое видит тот, кто правит объект" on public.object_private
-  for select to authenticated using ((select private.is_admin()) or private.can_edit_object(object_id));
-create policy "Хозяина видит тот, кто его внёс" on public.owners
-  for select to authenticated using ((select private.is_admin()) or private.can_see_owner(id));
+/** Закрытые данные объектов из списка: только тех, которые можно править. */
+create function public.object_closed(p_ids bigint[])
+returns table (object_id bigint, house text, entrance text, flat text, final_price bigint, note text,
+  owner_id bigint, owner_first_name text, owner_last_name text, owner_phone text, owner_phone2 text)
+language sql stable security definer set search_path = ''
+as $$
+  select x.object_id, x.house, x.entrance, x.flat, x.final_price, x.note, w.id, w.first_name, w.last_name, w.phone, w.phone2
+  from public.object_private x
+  left join public.owners w on w.id = x.owner_id
+  where x.object_id = any (p_ids) and private.can_edit_object(x.object_id)
+$$;
 
 -- Запись --------------------------------------------------------------------
 
@@ -160,6 +168,7 @@ begin
     if v_owner is null then
       insert into public.owners (agent_id, phone, phone2, first_name, last_name)
         values (v_agent, v_phone, p_data ->> 'owner_phone2', p_data ->> 'owner_first_name', p_data ->> 'owner_last_name')
+        on conflict (agent_id, phone) do update set updated_at = now()
         returning id into v_owner;
     else
       -- Коллега, который правит общедоступный объект, не может подставить телефон и так открыть чужого хозяина.
@@ -284,7 +293,7 @@ end
 $$;
 
 -- execute для authenticated и public по умолчанию закрыт предыдущей миграцией.
-grant execute on function public.save_object(bigint, jsonb), public.set_object_status(bigint, text), public.set_object_shared(bigint, boolean),
+grant execute on function public.object_closed(bigint[]), public.save_object(bigint, jsonb), public.set_object_status(bigint, text), public.set_object_shared(bigint, boolean),
   public.find_owner(text), public.add_photo(bigint, uuid, int, int), public.order_photos(bigint, uuid[]), public.remove_photo(uuid)
   to authenticated;
 
