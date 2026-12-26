@@ -27,9 +27,13 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
   const { object: o, closed } = found;
   const mine = o.agent_id === me.id;
   const other = o.deal === "sale" ? "rent" : "sale";
-  const added = new Date(o.created_at);
-  const year = added.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
-  const date = new Intl.DateTimeFormat((await currentLang()) === "kk" ? "kk-KZ" : "ru-RU", { day: "numeric", month: "long", year, timeZone: "Asia/Almaty" });
+  const locale = (await currentLang()) === "kk" ? "kk-KZ" : "ru-RU";
+  const date = (iso: string) => {
+    const at = new Date(iso);
+    const year = at.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+    return at.toLocaleDateString(locale, { day: "numeric", month: "long", year, timeZone: "Asia/Almaty" });
+  };
+  const [added, changed] = [date(o.created_at), date(o.updated_at)];
   const tags = [
     ...o.features.map((x) => t.object.list.features[x as keyof Dict["object"]["list"]["features"]]),
     ...o.appliances.map((x) => t.object.list.appliances[x as keyof Dict["object"]["list"]["appliances"]]),
@@ -39,7 +43,7 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
     <div className="stack" style={{ gap: 4 }}>
       <p className="price" style={{ fontSize: 34 }}>{o.deal === "rent" ? t.object.perMonth(money(o.price)) : money(o.price)}</p>
       <p className="strong" style={{ fontSize: 18 }}>{summary(t, o)}{o.floor !== null && `, ${t.object.floor(o.floor, o.floors)}`}</p>
-      <p className="muted">{o.deal === "sale" && o.area && `${t.object.perMeter(money(o.price / o.area))}. `}{t.object.added(date.format(added))}</p>
+      <p className="muted">{o.deal === "sale" && o.area && `${t.object.perMeter(money(o.price / o.area))}. `}{t.object.added(added)}{changed !== added && `, ${t.object.changed(changed)}`}</p>
     </div>
   );
   return (
@@ -63,13 +67,13 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
         </div>
         <aside className="stack" style={{ gap: 18 }}>
           <div className="only-desk">{head}</div>
-          {o.is_shared && <Note icon="open" tone="ok"><p className="strong">{t.object.sharedTitle}</p>{!mine && <p>{t.object.sharedText(o.agent.full_name)}</p>}</Note>}
+          {o.is_shared && <Note icon="open" tone="ok"><p className="strong">{t.object.sharedTitle}</p><p>{t.object.sharedText(o.agent.full_name)}</p></Note>}
           {closed ? (
             <Private label={o.is_shared ? t.object.privateShared : mine && !isAdmin(me) ? t.object.private : t.object.privateAdmin}><Secret t={t} o={o} closed={closed} /></Private>
           ) : (
             <Closed items={o.deal === "sale" ? t.object.hidden : t.object.hiddenRent} label={t.object.closedWord} />
           )}
-          {!mine && !o.is_shared && (
+          {!mine && (
             <div className="stack" style={{ background: "var(--sky-soft)", padding: 16 }}>
               <div className="row">
                 <Avatar name={o.agent.full_name} size={44} />
@@ -112,8 +116,10 @@ function Params({ t, o }: { t: Dict; o: ObjectFull }) {
       ]} />
       <Facts rows={[
         [f.rooms, o.rooms],
-        [plain(f.area), o.area !== null && [t.object.area(decimal(o.area)), o.kitchen_area !== null && t.object.kitchen(decimal(o.kitchen_area))].filter(Boolean).join(", ")],
+        [plain(f.area), o.area !== null && t.object.area(decimal(o.area))],
+        [plain(f.kitchen_area), o.kitchen_area !== null && t.object.area(decimal(o.kitchen_area))],
         [f.floor, o.floor !== null && t.object.floor(o.floor, o.floors)],
+        [f.floors, o.floor === null && o.floors],
         [f.lift, option(t, "lift", yes(o.lift))],
         [f.ceiling, o.ceiling !== null && decimal(o.ceiling)],
         [f.bathroom, option(t, "bathroom", o.bathroom)],

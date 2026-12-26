@@ -119,11 +119,25 @@ export function toValues(row: Record<string, unknown>): Values {
   return values;
 }
 
+const WORD = "(?<!\\p{L})";
+const END = "(?![\\p{L}\\d])";
+/** После числа стоит мера, а не конец адреса: «57 м²», «4 этаж», «2 комнаты». */
+const UNIT = "(?!\\d|[.,]\\d|[\\s-]*(?:м|кв|этаж|комн|кат|бөлме|қабат|минут|мин|тг|тенге|₸|млн|тыс|лет|год|г\\.|жыл|%|сери|мкр|микро|ықшам|шаг|соток))";
+const HOUSE = [
+  new RegExp(`${WORD}(?:дом|д\\.?|үй|кв\\.?|квартира|пәтер|подъезд|п\\.|кіреберіс)\\s*№?\\s*\\d+${UNIT}`, "iu"),
+  new RegExp(`${WORD}\\d+[а-яa-z]?[\\s-]*(?:үй|пәтер|подъезд|кіреберіс)${END}`, "iu"),
+  new RegExp(`${WORD}(?:ул\\.?|улица|проспект|пр\\.?|пр-т|көшесі|даңғылы)\\s[^.,;\\d]{0,40},?\\s*\\d+${UNIT}`, "iu"),
+];
+/** «Тауке хана 15», «Кунаева, 14Б»: имя собственное и число после него. */
+const NAMED = new RegExp(`${WORD}(\\p{Lu}\\p{L}+)(?:\\s\\p{L}+)?,?\\s+\\d{1,4}[а-яА-Яa-zA-Z]?${END}${UNIT}`, "gu");
+const NOT_STREET = /^(?:Ремонт|Этаж|Этажность|Кухня|Площадь|Комнат|Потолк|Год|Цена|Серия|Класс|Школа|Гимназия|Лицей|Садик|Сад|Детсад|Поликлиника|Больница|Рынок|Аптека|Остановка|Автобус|Маршрут|Рядом|Дом|Построен|Сдача|Всего|До|Через|Около|Мектеп|Балабақша|Аурухана|Қабат|Жөндеу|Бөлме)/u;
+
 /** Похоже на номер дома или телефон там, где это увидят чужие агенты и клиенты. */
-export function leaks(text: string, address = false): boolean {
-  const digits = /(?:\+?7|8)?[\s(-]*7\d{2}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}(?!\d)/;
-  const house = /(?<!\p{L})(?:дом|д\.|үй|кв\.|квартира|пәтер|подъезд|кіреберіс)\s*№?\s*\d+(?!\d|\s*(?:м|кв))/iu;
-  return digits.test(text) || house.test(text) || (address && /[,\s]\d{1,3}\s?[а-яёa-z]?(?:[/-]\d+)?$/iu.test(text.trim()));
+export function leaks(text: string, street = false): boolean {
+  const phone = (text.match(/\+?\d[\d\s().-]{8,}\d/g) ?? []).some((run) => /^(?:[78]?7\d{9})$/.test(run.replace(/\D/g, "")));
+  const named = [...text.matchAll(NAMED)].some(([, word]) => !NOT_STREET.test(word!));
+  // В поле улицы любое число в конце это номер дома.
+  return phone || HOUSE.some((rule) => rule.test(text)) || named || (street && /[,\s]\d{1,4}\s?[а-яa-z]?(?:[/-]\d+)?$/iu.test(text.trim()));
 }
 
 export const groups = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");

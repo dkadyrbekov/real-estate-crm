@@ -154,9 +154,22 @@ test("объект: форма, черновик, фото, кто что вид
     expect((await db.from("owners").select("id")).data).toHaveLength(1);
   });
 
-  await test.step("правка: цена, порядок фото, статус", async () => {
+  await test.step("правка: черновик, смена телефона хозяина, цена, порядок фото, статус", async () => {
     await dinara.goto(`${card}/edit`);
     await field(dinara, "price").fill("27900000");
+    await dinara.goto("/crm/objects");
+    await dinara.goto(`${card}/edit`);
+    await expect(dinara.getByText("Это ваш несохранённый черновик.")).toBeVisible();
+    await expect(field(dinara, "price")).toHaveValue(/27.?900.?000/);
+    // Телефон другого своего хозяина: имя подставляется его, а не остаётся прежним.
+    const { agent_id } = (await db.from("objects").select("agent_id").eq("id", id).single()).data!;
+    await db.from("owners").insert({ agent_id, phone: "+77000005678", first_name: "Асель", last_name: "Нурова" });
+    await field(dinara, "owner_phone").fill("+7 700 000 56 78");
+    await field(dinara, "price").focus();
+    await expect(field(dinara, "owner_first_name")).toHaveValue("Асель");
+    await field(dinara, "owner_phone").fill("+7 700 000 45 67");
+    await field(dinara, "owner_first_name").fill("Марат");
+    await field(dinara, "owner_last_name").fill("Сейтов");
     await dinara.locator(".photos li").first().getByRole("button", { name: "Убрать фото" }).click();
     await dinara.getByRole("button", { name: "Сохранить объект" }).click();
     await expect(dinara.getByText("27\u00a0900\u00a0000\u00a0₸").first()).toBeVisible();
@@ -179,6 +192,7 @@ test("объект: форма, черновик, фото, кто что вид
     await expect(admin.getByText("Общедоступный объект")).toBeVisible();
     await aigul.goto(card);
     await expect(aigul.getByText("Марат Сейтов")).toBeVisible();
+    await expect(aigul.getByText("+7 700 000 33 44")).toBeVisible();
     await shot(aigul, "shared");
     await aigul.getByRole("link", { name: "Изменить" }).click();
     await field(aigul, "price").fill("26000000");

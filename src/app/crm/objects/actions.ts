@@ -33,20 +33,20 @@ export async function saveObject(id: number | null, values: Values): Promise<{ i
   return { id: saved.data as number };
 }
 
-export type FoundOwner = { first_name: string | null; last_name: string | null; phone2: string | null; visible: boolean; mine: boolean; agent: { name: string; phone: string } };
+export type FoundOwner = { first_name: string | null; last_name: string | null; phone2: string | null; visible: boolean; agent: { id: string; name: string; phone: string } };
 
 /** Кто уже ведёт хозяина с этим телефоном. Чужого хозяина база не раскрывает, только коллегу. */
 export async function findOwner(raw: string): Promise<FoundOwner[]> {
-  const me = await requireStaff();
+  await requireStaff();
   const phone = parsePhone(String(raw));
   if (!phone) return [];
   const db = await supabaseUser();
   const { data } = await db.rpc("find_owner", { p_phone: phone });
-  const rows = (data ?? []) as (Omit<FoundOwner, "agent" | "mine"> & { agent_id: string; agent_name: string })[];
+  const rows = (data ?? []) as (Omit<FoundOwner, "agent"> & { agent_id: string; agent_name: string })[];
   if (!rows.length) return [];
   const { data: agents } = await db.from("profiles").select("id, phone").in("id", rows.map((r) => r.agent_id));
   return rows.map(({ agent_id, agent_name, ...owner }) => ({
-    ...owner, mine: agent_id === me.id, agent: { name: agent_name, phone: agents?.find((a) => a.id === agent_id)?.phone ?? "" },
+    ...owner, agent: { id: agent_id, name: agent_name, phone: agents?.find((a) => a.id === agent_id)?.phone ?? "" },
   }));
 }
 

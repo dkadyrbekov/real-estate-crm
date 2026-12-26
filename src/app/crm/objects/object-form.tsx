@@ -16,7 +16,12 @@ type Props = {
   lang: Lang; id: number | null; initial: Values; photos: PhotoRef[];
   /** Объект, которому принадлежат фото: он сам или тот, с которого копируем. */
   source?: number;
-  copied?: boolean; draftKey?: string; shared?: boolean;
+  copied?: boolean; shared?: boolean;
+  /** Агент объекта: его хозяева привязываются, чужие только подсказываются. */
+  agent: string;
+  draftKey: string;
+  /** Объект изменили после черновика: черновик устарел. */
+  version?: string;
 };
 
 const noop = () => () => {};
@@ -27,11 +32,10 @@ export function ObjectForm(props: Props) {
   return <Editor key={String(ready)} {...props} ready={ready} />;
 }
 
-function readDraft(key: string | undefined, initial: Values): Values | null {
-  if (!key) return null;
+function readDraft(key: string, version: string | undefined, initial: Values): Values | null {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? "null");
-    return saved && { ...initial, ...saved };
+    return saved && saved.version === version ? { ...initial, ...saved.values } : null;
   } catch {
     return null;
   }
@@ -43,11 +47,11 @@ const USEFUL: Record<Deal, TextField[]> = {
 };
 const MONEY: TextField[] = ["price", "final_price", "deposit"];
 
-function Editor({ lang, id: savedId, initial, photos, source, copied, draftKey, shared, ready }: Props & { ready: boolean }) {
+function Editor({ lang, id: savedId, initial, photos, source, copied, shared, agent, draftKey, version, ready }: Props & { ready: boolean }) {
   const t = getDict(lang);
   const x = t.object;
   const router = useRouter();
-  const [draft] = useState(() => (ready ? readDraft(draftKey, initial) : null));
+  const [draft] = useState(() => (ready ? readDraft(draftKey, version, initial) : null));
   const [restored, setRestored] = useState(draft !== null);
   const [v, setValues] = useState<Values>(draft ?? initial);
   const [id, setId] = useState(savedId);
@@ -59,8 +63,8 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, draftKey, 
 
   const dirty = v !== initial;
   useEffect(() => {
-    if (draftKey && dirty && id === null) localStorage.setItem(draftKey, JSON.stringify(v));
-  }, [draftKey, dirty, id, v]);
+    if (dirty && id === savedId) localStorage.setItem(draftKey, JSON.stringify({ version, values: v }));
+  }, [draftKey, version, dirty, id, savedId, v]);
 
   const set = (patch: Partial<Values>) => {
     setValues((now) => ({ ...now, ...patch }));
@@ -71,17 +75,16 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, draftKey, 
     const phone = parsePhone(v.owner_phone);
     if (!phone) return setOwners([]);
     set({ owner_phone: formatPhone(phone) });
-    if (phone === parsePhone(initial.owner_phone)) return setOwners([]);
+    if (phone === parsePhone(initial.owner_phone) && !copied) return setOwners([]);
     const found = await findOwner(phone);
     setOwners(found);
-    const known = found.find((o) => o.visible);
+    // Прежнее имя к новому телефону не относится: показываем то, что уже записано.
+    const known = found.find((o) => o.agent.id === agent && o.visible);
     if (known) {
-      setValues((now) => ({
-        ...now,
-        owner_first_name: now.owner_first_name || (known.first_name ?? ""),
-        owner_last_name: now.owner_last_name || (known.last_name ?? ""),
-        owner_phone2: now.owner_phone2 || (known.phone2 ? formatPhone(known.phone2) : ""),
-      }));
+      set({
+        owner_first_name: known.first_name ?? "", owner_last_name: known.last_name ?? "",
+        owner_phone2: known.phone2 ? formatPhone(known.phone2) : "",
+      });
     }
   }
 
@@ -103,7 +106,7 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, draftKey, 
       if ("error" in saved) return fail(saved.error, saved.fields);
       // Дальше повторное нажатие правит этот же объект, а не создаёт второй.
       setId(saved.id);
-      if (draftKey) localStorage.removeItem(draftKey);
+      localStorage.removeItem(draftKey);
       const original = source === saved.id ? photos.map((p) => p.id) : [];
       const result = await savePhotos(saved.id, items, original, (n, all) => setBusy(x.form.uploading(n, all)));
       setItems(result.items);
@@ -167,7 +170,7 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, draftKey, 
   const perMeter = sale && Number(parsed.price) > 0 && Number(parsed.area) > 0 ? x.perMeter(money(Number(parsed.price) / Number(parsed.area))) : undefined;
   const missing = REQUIRED.filter((key) => !v[key].trim());
   const useful = USEFUL[v.deal].filter((key) => !v[key].trim());
-  const others = owners.filter((o) => !o.mine);
+  const others = owners.filter((o) => o.agent.id !== agent);
 
   return (
     <>
@@ -180,7 +183,7 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, draftKey, 
         <Note icon="edit">
           <p>{x.form.restored}</p>
           <button type="button" className="btn line sm" style={{ alignSelf: "flex-start" }} onClick={() => {
-            localStorage.removeItem(draftKey!);
+            localStorage.removeItem(draftKey);
             setValues(initial);
             setErrors({});
             setOwners([]);
@@ -203,7 +206,7 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, draftKey, 
                 <Private label={closedTo}>
                   <div className="g2 one">{input("owner_phone", { type: "tel", onBlur: checkOwner })}{input("owner_phone2", { type: "tel" })}{input("owner_first_name")}{input("owner_last_name")}</div>
                 </Private>
-                {owners.some((o) => o.mine) && <Note icon="user"><p>{x.form.ownerMine}</p></Note>}
+                {others.length < owners.length && <Note icon="user"><p>{x.form.ownerMine}</p></Note>}
                 {others.map((o) => (
                   <Note key={o.agent.phone} icon="warn" tone="warn">
                     <p className="strong">{x.form.ownerOther(o.agent.name)}</p>
@@ -246,7 +249,7 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, draftKey, 
             <Summary t={t} missing={missing.map(label)} useful={[...useful.map(label), ...(items.length ? [] : [x.form.photos])]}>
               {error && <p className="err" role="alert">{error}</p>}
               <button type="submit" className="btn wide">{busy ?? x.form.save}</button>
-              {draftKey && <p className="small muted">{x.form.draft}</p>}
+              <p className="small muted">{x.form.draft}</p>
             </Summary>
           </div>
         </fieldset>
