@@ -29,7 +29,7 @@ export type Scope = (typeof SCOPES)[number];
 export const canEdit = (me: Me, o: Pick<ObjectRow, "agent_id" | "is_shared">) => isAdmin(me) || o.agent_id === me.id || o.is_shared;
 
 const WITH = "agent:profiles!objects_agent_id_fkey(id, full_name, phone), photos:object_photos(id, width, height)";
-const ROW = `id, agent_id, deal, status, is_shared, district, complex, street, landmark, rooms, floor, floors, area, price, created_at, updated_at, ${WITH}`;
+export const ROW = `id, agent_id, deal, status, is_shared, district, complex, street, landmark, rooms, floor, floors, area, price, created_at, updated_at, ${WITH}`;
 
 const SORT = {
   new: ["created_at", false], cheap: ["price", true], dear: ["price", false], big: ["area", false],
@@ -71,6 +71,15 @@ export async function listObjects(me: Me, f: Filters, scope: Scope, limit: numbe
     rows: list.data as unknown as ObjectRow[],
     counts: Object.fromEntries(SCOPES.map((which, i) => [which, counts[i]?.count ?? 0])) as Record<Scope, number>,
   };
+}
+
+/** Строки списка по номерам, сначала новые. */
+export async function objectsById(ids: number[]): Promise<ObjectRow[]> {
+  if (!ids.length) return [];
+  const { data, error } = await (await supabaseUser()).from("objects").select(ROW).in("id", ids).order("created_at", { ascending: false })
+    .order("position", { referencedTable: "photos" }).limit(1, { referencedTable: "photos" });
+  if (error) throw new Error(`Объекты: ${error.code}`);
+  return data as unknown as ObjectRow[];
 }
 
 /** Агенты для фильтра. */

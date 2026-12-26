@@ -3,15 +3,18 @@ import { Icon } from "@/components/icons";
 import { dict } from "@/i18n/server";
 import { requireAdmin } from "@/lib/access";
 import { formatPhone } from "@/lib/phone";
+import { ownerMatches } from "@/lib/people";
 import { listStaff } from "@/lib/staff";
+import { StaffTabs } from "./tabs";
 
 export default async function StaffPage() {
   const me = await requireAdmin();
   const t = await dict();
-  const people = await listStaff();
+  const [people, matches] = await Promise.all([listStaff(), ownerMatches()]);
   return (
     <>
       <div className="top"><h1>{t.staff.title}</h1><Link href="/crm/staff/new" className="btn"><Icon name="plus" />{t.staff.add}</Link></div>
+      <StaffTabs t={t} matches={matches.length} current="staff" />
       <table className="t">
         <thead><tr><th>{t.common.name}</th><th>{t.staff.role}</th><th>{t.staff.devices}</th></tr></thead>
         <tbody>

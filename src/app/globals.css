@@ -113,3 +113,10 @@ body{margin:0}
 .preview{display:flex;flex-direction:column;gap:16px;position:sticky;top:24px}
 }
 @media (max-width:900px){.finder>.f,.finder select{flex:1;min-width:0}.finder .search{flex:1 1 100%}.finder .btn.soft{display:none}.pairs{grid-template-columns:minmax(0,1fr)!important}.filters{padding:16px}.filters .bar{bottom:72px}}
+
+/* хозяева и клиенты */
+.menu{display:flex;flex-direction:column}.menu a{display:flex;align-items:center;gap:14px;min-height:60px;font-weight:600;text-decoration:none;border-bottom:1px solid var(--line)}
+.cutline{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:320px}.t.people td:first-child{max-width:340px}
+thead.sr{position:absolute}
+@media (max-width:900px){.t.people tr.plain{display:block}.t.people tr.plain td{display:block;max-width:none;white-space:normal;padding:1px 0}.cutline{max-width:calc(100vw - 32px)}.top.who h1{flex-basis:calc(100% - 60px)}}
+.f input[read-only]{background:var(--sky-soft);border-color:var(--line)}

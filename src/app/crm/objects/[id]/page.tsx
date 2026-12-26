@@ -7,6 +7,7 @@ import type { Dict } from "@/i18n";
 import { currentLang, dict } from "@/i18n/server";
 import { isAdmin, requireStaff } from "@/lib/access";
 import { decimal, money } from "@/lib/object";
+import { shortDate } from "@/lib/date";
 import { getObject, type Closed as ClosedData, type ObjectFull } from "@/lib/objects";
 import { formatPhone } from "@/lib/phone";
 import { photoUrl } from "@/lib/photo-url";
@@ -26,12 +27,8 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
   const { object: o, closed } = found;
   const mine = o.agent_id === me.id;
   const other = o.deal === "sale" ? "rent" : "sale";
-  const locale = (await currentLang()) === "kk" ? "kk-KZ" : "ru-RU";
-  const date = (iso: string) => {
-    const at = new Date(iso);
-    const year = at.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
-    return at.toLocaleDateString(locale, { day: "numeric", month: "long", year, timeZone: "Asia/Almaty" });
-  };
+  const lang = await currentLang();
+  const date = (iso: string) => shortDate(iso, lang);
   const [added, changed] = [date(o.created_at), date(o.updated_at)];
   const tags = [
     ...o.features.map((x) => t.object.list.features[x as keyof Dict["object"]["list"]["features"]]),
@@ -83,7 +80,7 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
               <a className="btn" href={`tel:${o.agent.phone}`}><Icon name="phone" />{t.object.call}</a>
             </div>
           )}
-          {closed && <StatusSelect id={o.id} deal={o.deal} status={o.status} label={t.object.statusLabel} names={{ ...t.object.status, closed: t.object.status.closed[o.deal] }} />}
+          {closed && <StatusSelect id={o.id} status={o.status} label={t.object.statusLabel} names={{ ...t.object.status, closed: t.object.status.closed[o.deal] }} />}
           {closed && <Link className="btn soft" href={`/crm/objects/new?copy=${o.id}`}><Icon name="copy" />{other === "rent" ? t.object.makeRent : t.object.makeSale}</Link>}
           {isAdmin(me) && (
             <Confirm open={o.is_shared ? t.object.unshare : t.object.share} ask={o.is_shared ? t.object.unshareAsk : t.object.shareAsk} cancel={t.common.cancel}>
@@ -140,7 +137,7 @@ function Secret({ t, o, closed: c }: { t: Dict; o: ObjectFull; closed: ClosedDat
         <div className="row">
           <Avatar name={name || "?"} />
           <div className="grow">
-            <p className="strong">{name || t.object.noName}</p>
+            <p className="strong"><Link href={`/crm/owners/${c.owner_id}`}>{name || t.object.noName}</Link></p>
             {[c.owner_phone, c.owner_phone2].map((phone) => phone && <p key={phone} className="small num"><a href={`tel:${phone}`}>{formatPhone(phone)}</a></p>)}
           </div>
           <a className="btn icon soft" href={`tel:${c.owner_phone}`} aria-label={t.object.callOwner}><Icon name="phone" /></a>
