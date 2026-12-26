@@ -4,6 +4,13 @@ const PATHS = {
   key: <><circle cx="8" cy="15" r="4" /><path d="M11 12L20 3M16 7l3 3" /></>,
   lock: <><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
+  home: <path d="M4 20V5h7v15M11 10h9v10M3 20h18M7 9h1M7 13h1M15 14h1" />,
+  open: <><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 7.500-2" /></>,
+  phone: <path d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z" />,
+  edit: <path d="M4 20l1-5L16 4l4 4L9 19z" />,
+  copy: <path d="M9 9h11v11H9zM5 15H4V4h11v1" />,
+  x: <path d="M6 6l12 12M18 6L6 18" />,
+  next: <path d="M9 5l7 7-7 7" />,
   back: <path d="M15 5l-7 7 7 7" />,
   warn: <path d="M12 4L2.500 20h19zM12 10v4M12 17v.5" />,
 };

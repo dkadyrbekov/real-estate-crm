@@ -132,6 +132,19 @@ describe("хозяева", () => {
   });
 });
 
+describe("смена хозяина у объекта", () => {
+  it("не переименовывает того, кто уже записан с этим телефоном", async () => {
+    const mine = await user("agent");
+    const [marat, asel] = [randomPhone(), randomPhone()];
+    const first = await save(mine.db, flat(marat));
+    await save(mine.db, flat(asel, { owner_first_name: "Асель", owner_last_name: null }));
+    await save(mine.db, flat(asel), first);
+    expect((await hidden(mine.db, first)).data).toMatchObject([{ owner_first_name: "Асель", owner_last_name: "Сейтов", owner_phone: asel }]);
+    await save(mine.db, flat(asel, { owner_last_name: "Нурова", owner_first_name: "Асель" }), first);
+    expect((await hidden(mine.db, first)).data).toMatchObject([{ owner_first_name: "Асель", owner_last_name: "Нурова" }]);
+  });
+});
+
 describe("общедоступный объект", () => {
   it("открывает этот объект и его хозяина, но не другие объекты хозяина", async () => {
     const [mine, other, admin] = [await user("agent"), await user("agent"), await user("admin")];

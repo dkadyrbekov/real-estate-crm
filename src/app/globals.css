@@ -83,3 +83,19 @@ body{margin:0}
 .tabs{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:1fr}
 @media (min-width:901px){.side{position:sticky;top:0;height:100dvh;overflow:auto}}
 @media (min-width:901px){.mob{display:none}}
+
+/* объекты */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.kv a.chip,.seg a{text-decoration:none}.chip[aria-current]{background:var(--ink);border-color:var(--ink);color:var(--ground)!important}
+.seg a{flex:1;white-space:nowrap;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:6px;font-weight:600}.seg a[aria-current]{background:var(--ink);color:var(--ground)}
+.nopic{display:block;width:76px;height:54px}
+.kv fieldset.plain{border:0;margin:0;padding:0;min-width:0}
+.formside{background:var(--sky-soft);padding:20px;gap:14px}.formside li::before{content:"";display:inline-block;width:6px;height:6px;background:var(--brick);margin-right:10px;vertical-align:middle}
+.photos li{position:relative;display:flex;flex-direction:column;gap:8px}.photos li>.row{gap:6px}.photos b{position:absolute;top:8px;left:8px;background:var(--ground);padding:3px 9px;font-size:14px}.photos .btn[disabled]{opacity:.35}
+.photos .add{cursor:pointer;position:relative}.photos .add input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}.photos .add:has(:focus-visible){outline:3px solid var(--yard);outline-offset:2px}
+.gal button{border:0;padding:0;background:none;cursor:pointer;position:relative;display:block;min-width:0}.gal>button img{height:420px}.gal>div{grid-template-rows:none;grid-auto-rows:1fr}.gal>div button img{height:100%;position:absolute;inset:0}.gal>div button{min-height:84px}
+.gal b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgb(23 32 43/.55);color:var(--ground);font-size:22px}
+.gal.one{grid-template-columns:minmax(0,1fr)}.gal.none{display:flex;align-items:center;justify-content:center;height:220px;font-weight:600}.gal.none span{background:var(--ground);padding:6px 14px}
+.viewer{border:0;padding:12px;background:var(--ground);max-width:min(1200px,96vw);max-height:96dvh}.viewer::backdrop{background:rgb(23 32 43/.8)}.viewer img{display:block;max-width:100%;max-height:calc(96dvh - 90px);margin:0 auto 12px;object-fit:contain}
+@media (min-width:901px){.formside{position:sticky;top:24px}}
+@media (max-width:900px){.gal>button img{height:280px}.nopic{width:96px;height:92px}.chips{gap:6px}.top h1{min-width:120px}}

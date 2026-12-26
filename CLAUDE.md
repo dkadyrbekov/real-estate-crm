@@ -10,3 +10,4 @@
 - Экраны проверяет `npm run e2e -- --trace off` на локальной базе, снимки экранов: `E2E_SHOTS=/tmp/shots`. Он удаляет всех пользователей локальной базы.
 - Внешний вид: дизайн-система https://claude.ai/artifact/DFcijyTVQsww5FCZCJyqbx, экраны https://claude.ai/artifact/Pe3ukNQCL2PXugaUec2Yyk, правила продукта https://claude.ai/artifact/DaXFCLxVapMpt1S3j2Nov4. Стили в `src/app/globals.css`.
 - Тексты сразу на русском и казахском (`src/i18n`), обращение на «Сіз».
+- Каждый шаг из «Порядка выпуска» до выпуска сверяет со спецификацией отдельный агент, который не писал этот код. Находки исправляем до вливания.
