@@ -3,10 +3,10 @@
 alter table public.objects add column last_floor boolean generated always as (floor = floors) stored;
 
 /**
- * Номера объектов, где нашлось каждое слово запроса. Открытые поля ищутся у всех объектов,
+ * Объекты, где нашлось каждое слово запроса. Открытые поля ищутся у всех объектов,
  * дом, квартира, хозяин и заметка только у тех, которые можно править: по чужим ответ такой же, как если бы совпадения не было.
  */
-create function public.search_objects(p_query text) returns setof bigint
+create function public.search_objects(p_query text) returns setof public.objects
 language plpgsql stable security definer set search_path = ''
 as $$
 declare
@@ -19,14 +19,16 @@ begin
   if v_query ~ '^[\d\s()+-]+$' and length(v_digits) >= 7 then
     if length(v_digits) = 11 and left(v_digits, 1) = '8' then v_digits := '7' || substr(v_digits, 2); end if;
     return query
-      select x.object_id from public.object_private x join public.owners w on w.id = x.owner_id
+      select o.* from public.objects o
+      join public.object_private x on x.object_id = o.id
+      join public.owners w on w.id = x.owner_id
       where (strpos(w.phone, v_digits) > 0 or strpos(w.phone2, v_digits) > 0) and private.can_edit_object(x.object_id);
     return;
   end if;
   v_words := array(select s from regexp_split_to_table(v_query, '[\s,]+') s where s <> '');
   if cardinality(v_words) = 0 then return; end if;
   return query
-    select o.id
+    select o.*
     from public.objects o
     left join lateral (
       select x.house, x.flat, x.note, w.first_name, w.last_name

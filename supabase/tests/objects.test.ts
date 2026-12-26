@@ -209,7 +209,7 @@ describe("поиск", () => {
     const phone = randomPhone();
     const word = `жк${phone.slice(-6)}`;
     const id = await save(mine.db, flat(phone, { complex: `Нур ${word}`, flat: `${phone.slice(-5)}Б` }));
-    const find = async (db: SupabaseClient, q: string) => (await db.rpc("search_objects", { p_query: q })).data;
+    const find = async (db: SupabaseClient, q: string) => ((await db.rpc("search_objects", { p_query: q }).select("id")).data as { id: number }[] | null)?.map((o) => o.id);
     for (const q of [word.toUpperCase(), `нурсат ${word}`, String(id)]) for (const u of [mine, other, admin]) expect(await find(u.db, q), q).toEqual([id]);
     const national = `8 ${phone.slice(2, 5)} ${phone.slice(5, 8)}-${phone.slice(8)}`;
     for (const q of [phone, national, `${phone.slice(-5)}б`, `${word} сейтов`, `${word} соседки`, `15а, ${word}`]) {
@@ -219,6 +219,9 @@ describe("поиск", () => {
     }
     expect(await find(mine.db, `${word} %`)).toEqual([]);
     expect(await find(mine.db, "  ")).toEqual([]);
+    // Приблизительный счёт не должен отличать чужой телефон от несуществующего.
+    const planned = async (q: string) => (await other.db.rpc("search_objects", { p_query: q }, { count: "planned" }).select("id")).count;
+    expect(await planned(phone)).toBe(await planned("+77009999999"));
     expect((await guest().rpc("search_objects", { p_query: word })).error?.code).toBe(FORBIDDEN);
     expect((await (await signIn(mine)).client.rpc("search_objects", { p_query: word })).error?.code).toBe(FORBIDDEN);
   });
