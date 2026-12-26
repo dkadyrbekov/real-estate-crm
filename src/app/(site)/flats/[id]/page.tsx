@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { BackLink } from "@/components/back-link";
 import { Gallery } from "@/components/gallery";
 import { Icon } from "@/components/icons";
+import { Videos } from "@/components/videos";
 import { ObjectParams } from "@/components/object-params";
 import { dict } from "@/i18n/server";
 import { AGENCY_PHONE } from "@/lib/agency";
@@ -10,7 +11,7 @@ import { money } from "@/lib/object";
 import { priceText, summary, tagsOf, whereText } from "@/lib/object-text";
 import { photoUrl } from "@/lib/photo-url";
 import { whatsapp } from "@/lib/share";
-import { getFlat, similarFlats } from "@/lib/site";
+import { flatVideos, getFlat, similarFlats } from "@/lib/site";
 import { siteUrl } from "@/lib/site-url";
 import { Cards } from "../../cards";
 
@@ -30,7 +31,7 @@ export async function generateMetadata({ params }: PageProps<"/flats/[id]">): Pr
 export default async function Flat({ params }: PageProps<"/flats/[id]">) {
   const [t, o] = [await dict(), await getFlat((await params).id)];
   if (!o) notFound();
-  const [similar, site] = [await similarFlats(o), await siteUrl()];
+  const [similar, videos, site] = await Promise.all([similarFlats(o), flatVideos(o.id), siteUrl()]);
   const tags = tagsOf(t, o);
   return (
     <div className="site block flat">
@@ -45,6 +46,7 @@ export default async function Flat({ params }: PageProps<"/flats/[id]">) {
             <p className="muted">{t.object.number(o.id)}</p>
           </div>
           {o.description && <p style={{ whiteSpace: "pre-line", maxWidth: "62ch", overflowWrap: "anywhere" }}>{o.description}</p>}
+          {videos.length > 0 && <section className="stack"><h2>{t.object.extras.videos}</h2><Videos object={o.id} items={videos} label={t.object.extras.kind.video} /></section>}
           <ObjectParams t={t} o={o} />
           {tags.length > 0 && <ul className="tags">{tags.map((x) => <li key={x}>{x}</li>)}</ul>}
         </div>

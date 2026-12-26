@@ -12,12 +12,12 @@ export default async function EditObjectPage({ params }: PageProps<"/crm/objects
   const found = await getObject((await params).id);
   if (!found) notFound();
   if (!found.closed) redirect(`/crm/objects/${found.object.id}`);
-  const { object, closed } = found;
+  const { object, closed, extras } = found;
   const initial = toValues({ ...object, ...closed });
   const owners = (await ownersOf(object.agent_id)).map(ownerValues);
   return (
     <ObjectForm
-      lang={await currentLang()} id={object.id} initial={initial} owners={owners} photos={object.photos} source={object.id}
+      lang={await currentLang()} id={object.id} initial={initial} owners={owners} photos={object.photos} extras={extras} source={object.id}
       shared={object.is_shared} agent={object.agent_id} draftKey={`kvartal:draft:${me.id}:${object.id}`} version={draftVersion(initial, object.updated_at)}
     />
   );

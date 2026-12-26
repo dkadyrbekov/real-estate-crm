@@ -51,6 +51,9 @@
 .search{display:flex;align-items:center;gap:10px;border:1px solid var(--control);border-radius:var(--radius-control);padding:0 14px;min-height:48px;flex:1;min-width:0}.search input{border:0;outline:0;background:transparent;flex:1;min-width:0}
 .two{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;align-items:start}.sec{border-top:1px solid var(--line);padding-top:22px;display:flex;flex-direction:column;gap:16px}.sec:first-child{border:0;padding-top:0}
 .photos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.photos img{height:120px}.photos .add{border:1px dashed var(--control);background:var(--sky-soft);min-height:120px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:0}
+.pick{position:relative;overflow:hidden}.pick input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}.pick:focus-within{outline:3px solid var(--yard);outline-offset:2px}
+.files span{overflow-wrap:anywhere}.files small{color:var(--muted)}.files a{min-height:44px;font-weight:600}
+.videos{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}.videos video{display:block;width:100%;max-height:520px;aspect-ratio:16/9;background:var(--ink)}
 .gal{display:grid;grid-template-columns:2fr 1fr;gap:10px}.gal>img{height:420px}.gal>div{display:grid;gap:10px;grid-template-rows:1fr 1fr 1fr}.gal>div img{height:133px}
 .only-phone{display:none}
 /* сайт */

@@ -62,6 +62,12 @@ export const getFlat = cache(async (id: string): Promise<SiteFlat | null> => {
   return data ? (await withPhotos([data as unknown as SiteFlat]))[0]! : null;
 });
 
+export async function flatVideos(id: number): Promise<{ id: string; ext: string }[]> {
+  const { data, error } = await supabaseGuest().rpc("site_videos", { p_object: id });
+  if (error) throw new Error(`Видео: ${error.code}`);
+  return data;
+}
+
 /** Та же сделка, цена отличается не больше чем на треть, сначала тот же район и столько же комнат. */
 export async function similarFlats(o: SiteFlat): Promise<SiteRow[]> {
   const { data, error } = await supabaseGuest().rpc("site_objects").select(ROW).eq("deal", o.deal).neq("id", o.id)
