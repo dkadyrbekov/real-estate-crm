@@ -69,7 +69,7 @@ test("объект: форма, черновик, фото, кто что вид
     await dinara.getByRole("button", { name: "Комнаты изолированы" }).click();
     await expect(field(dinara, "price")).toHaveValue("28\u00a0500\u00a0000");
     await expect(dinara.getByText("500\u00a0000\u00a0₸ за м²")).toBeVisible();
-    await dinara.locator("input[type=file]").setInputFiles(await photos(dinara, 5));
+    await dinara.getByLabel("Добавить: Фото").setInputFiles(await photos(dinara, 5));
     await expect(dinara.locator(".photos img")).toHaveCount(5);
     await dinara.locator(".photos li").nth(1).getByRole("button", { name: "Сдвинуть левее" }).click();
     await dinara.locator(".photos li").nth(4).getByRole("button", { name: "Убрать фото" }).click();
