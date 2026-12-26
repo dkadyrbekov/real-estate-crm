@@ -35,10 +35,11 @@ export async function attachFile(object: number, id: string, kind: FileKind, ext
   const t = await dict();
   await requireStaff();
   if (!known(id, kind, ext)) return { error: t.errors.failed };
+  // Прошлая попытка записала файл, но ответ не дошёл.
+  if ((await extrasOf(Number(object))).some((x) => x.id === id)) return {};
   const db = await supabaseUser();
   const { error } = await db.rpc("add_file", { p_object: object, p_id: id, p_kind: kind, p_ext: ext, p_name: name });
-  // 23505: прошлая попытка записала файл, но ответ не дошёл.
-  if (!error || error.code === "23505") return {};
+  if (!error) return {};
   await db.storage.from(`${kind}s`).remove([filePath(Number(object), id, ext)]);
   return explain(error);
 }

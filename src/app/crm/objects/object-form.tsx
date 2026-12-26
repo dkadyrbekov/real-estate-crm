@@ -196,7 +196,7 @@ function Editor({ lang, id: savedId, initial, photos, extras = [], source, copie
       stored.current.extras = more.stored;
       if (result.failed) return fail(x.form.photosFailed(result.failed));
       if (more.failed) return fail([x.extras.failed(more.failed), more.error].filter(Boolean).join(" "));
-      if (result.error || more.error) return fail((result.error ?? more.error)!);
+      if (result.error !== undefined || more.error !== undefined) return fail(result.error || more.error || t.errors.failed);
       router.push(`/crm/objects/${saved.id}`);
     } catch {
       fail(t.errors.failed);

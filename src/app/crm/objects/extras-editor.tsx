@@ -23,7 +23,7 @@ export async function saveExtras(object: number, items: ExtraItem[], stored: Sto
   const removed = stored.filter((x) => !kept.has(x.id));
   const waiting = items.filter((x) => !x.saved);
   if (!removed.length && !waiting.length) return { items, stored, failed: 0 };
-  let error = removed.length ? (await removeExtras(object, removed).catch(() => ({ error: "network" }))).error : undefined;
+  let error = removed.length ? (await removeExtras(object, removed).catch(() => ({ error: "" }))).error : undefined;
   const left = error === undefined ? stored.filter((x) => kept.has(x.id)) : [...stored];
   let [n, failed] = [0, 0];
   const next: ExtraItem[] = [];
