@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { Note, Private, Section } from "@/components/ui";
 import { getDict, type Dict, type Lang } from "@/i18n";
@@ -45,6 +45,7 @@ const USEFUL: Record<Deal, TextField[]> = {
   sale: ["area", "floor", "landmark", "year", "renovation", "housing_class", "description"],
   rent: ["area", "floor", "landmark", "furniture", "deposit", "description"],
 };
+const OWNER = ["owner_first_name", "owner_last_name", "owner_phone2"] as const;
 const MONEY: TextField[] = ["price", "final_price", "deposit"];
 
 function Editor({ lang, id: savedId, initial, photos, source, copied, shared, agent, draftKey, version, ready }: Props & { ready: boolean }) {
@@ -61,6 +62,8 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
   const [busy, setBusy] = useState<string>();
   const [owners, setOwners] = useState<FoundOwner[]>([]);
 
+  /** Чьи имя и второй телефон сейчас в форме. */
+  const shown = useRef({ phone: parsePhone(v.owner_phone), checked: false });
   const dirty = v !== initial;
   useEffect(() => {
     if (dirty && id === savedId) localStorage.setItem(draftKey, JSON.stringify({ version, values: v }));
@@ -71,21 +74,25 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
     setErrors((now) => Object.fromEntries(Object.entries(now).filter(([key]) => !(key in patch))));
   };
 
-  async function checkOwner() {
+  /** Имя и второй телефон идут за телефоном хозяина: сменился номер, показываем то, что записано за новым. Возвращает, что поменялось в форме. */
+  async function checkOwner(): Promise<Partial<Values>> {
     const phone = parsePhone(v.owner_phone);
-    if (!phone) return setOwners([]);
-    set({ owner_phone: formatPhone(phone) });
-    if (phone === parsePhone(initial.owner_phone) && !copied) return setOwners([]);
-    const found = await findOwner(phone);
+    if (!phone || (phone === shown.current.phone && shown.current.checked)) return {};
+    const changed = phone !== shown.current.phone;
+    shown.current = { phone, checked: true };
+    const patch: Partial<Values> = { owner_phone: formatPhone(phone) };
+    const own = phone === parsePhone(initial.owner_phone);
+    if (own && changed) for (const key of OWNER) patch[key] = initial[key];
+    const found = own && !copied ? [] : await findOwner(phone);
     setOwners(found);
-    // Прежнее имя к новому телефону не относится: показываем то, что уже записано.
     const known = found.find((o) => o.agent.id === agent && o.visible);
-    if (known) {
-      set({
-        owner_first_name: known.first_name ?? "", owner_last_name: known.last_name ?? "",
-        owner_phone2: known.phone2 ? formatPhone(known.phone2) : "",
-      });
+    if (known && !own) {
+      patch.owner_first_name = known.first_name ?? "";
+      patch.owner_last_name = known.last_name ?? "";
+      patch.owner_phone2 = known.phone2 ? formatPhone(known.phone2) : "";
     }
+    set(patch);
+    return patch;
   }
 
   function fail(message: string, fields: FieldErrors = {}) {
@@ -102,7 +109,8 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
     if (Object.keys(check.errors).length) return fail(x.err.check, check.errors);
     setBusy(x.form.saving);
     try {
-      const saved = await saveObject(id, v);
+      // Enter в поле телефона: форма ещё не успела подставить хозяина.
+      const saved = await saveObject(id, { ...v, ...(await checkOwner()) });
       if ("error" in saved) return fail(saved.error, saved.fields);
       // Дальше повторное нажатие правит этот же объект, а не создаёт второй.
       setId(saved.id);
@@ -185,6 +193,7 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
           <button type="button" className="btn line sm" style={{ alignSelf: "flex-start" }} onClick={() => {
             localStorage.removeItem(draftKey);
             setValues(initial);
+            shown.current = { phone: parsePhone(initial.owner_phone), checked: false };
             setErrors({});
             setOwners([]);
             setRestored(false);
@@ -204,7 +213,7 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
               )}
               <Section title={x.form.owner}>
                 <Private label={closedTo}>
-                  <div className="g2 one">{input("owner_phone", { type: "tel", onBlur: checkOwner })}{input("owner_phone2", { type: "tel" })}{input("owner_first_name")}{input("owner_last_name")}</div>
+                  <div className="g2 one">{input("owner_phone", { type: "tel", onBlur: () => void checkOwner() })}{input("owner_phone2", { type: "tel" })}{input("owner_first_name")}{input("owner_last_name")}</div>
                 </Private>
                 {others.length < owners.length && <Note icon="user"><p>{x.form.ownerMine}</p></Note>}
                 {others.map((o) => (

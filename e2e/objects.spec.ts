@@ -167,12 +167,14 @@ test("объект: форма, черновик, фото, кто что вид
     await field(dinara, "owner_phone").fill("+7 700 000 56 78");
     await field(dinara, "price").focus();
     await expect(field(dinara, "owner_first_name")).toHaveValue("Асель");
+    // Вернули прежний телефон и сразу сохранили: Марат остаётся Маратом.
     await field(dinara, "owner_phone").fill("+7 700 000 45 67");
-    await field(dinara, "owner_first_name").fill("Марат");
-    await field(dinara, "owner_last_name").fill("Сейтов");
     await dinara.locator(".photos li").first().getByRole("button", { name: "Убрать фото" }).click();
-    await dinara.getByRole("button", { name: "Сохранить объект" }).click();
+    await field(dinara, "owner_phone").press("Enter");
     await expect(dinara.getByText("27\u00a0900\u00a0000\u00a0₸").first()).toBeVisible();
+    expect((await db.from("owners").select("first_name, last_name").order("id")).data).toEqual([
+      { first_name: "Марат", last_name: "Сейтов" }, { first_name: "Асель", last_name: "Нурова" },
+    ]);
     await expect(dinara.locator(".gal img")).toHaveCount(3);
     await dinara.getByLabel("Статус").selectOption("closed");
     await expect(dinara.getByLabel("Статус")).toBeEnabled();
