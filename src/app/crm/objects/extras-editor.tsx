@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Icon } from "@/components/icons";
 import type { Dict } from "@/i18n";
 import { cleanLink, FILE_TYPES, fileExt, linkName, MAX_COUNT, MAX_SIZE, type Extra, type ExtraKind, type FileKind } from "@/lib/extras";
@@ -14,13 +14,17 @@ export const fromExtra = (x: Extra): ExtraItem => ({ key: x.id, kind: x.kind, na
 
 type Progress = (n: number, all: number, percent: number) => void;
 
+/** Что могло остаться на сервере: записанное и то, что пробовали загрузить. */
+export type Stored = Pick<Extra, "id" | "kind" | "ext">;
+
 /** Убирает удалённое, добавляет новое. Что не загрузилось, остаётся в списке для повтора. */
-export async function saveExtras(object: number, items: ExtraItem[], original: string[], progress: Progress) {
+export async function saveExtras(object: number, items: ExtraItem[], stored: Stored[], progress: Progress) {
   const kept = new Set(items.map((x) => x.key));
-  const removed = original.filter((id) => !kept.has(id));
+  const removed = stored.filter((x) => !kept.has(x.id));
   const waiting = items.filter((x) => !x.saved);
-  if (!removed.length && !waiting.length) return { items, failed: 0 };
-  let error = removed.length ? (await removeExtras(removed)).error : undefined;
+  if (!removed.length && !waiting.length) return { items, stored, failed: 0 };
+  let error = removed.length ? (await removeExtras(object, removed).catch(() => ({ error: "network" }))).error : undefined;
+  const left = error === undefined ? stored.filter((x) => kept.has(x.id)) : [...stored];
   let [n, failed] = [0, 0];
   const next: ExtraItem[] = [];
   for (const item of items) {
@@ -30,16 +34,19 @@ export async function saveExtras(object: number, items: ExtraItem[], original: s
     }
     const at = ++n;
     progress(at, waiting.length, 0);
+    if (item.file && !left.some((x) => x.id === item.key)) left.push({ id: item.key, kind: item.kind, ext: item.ext! });
     const result = await (item.file ? sendFile(object, item, (percent) => progress(at, waiting.length, percent)) : sendLink(object, item)).catch(() => ({ error: "" }));
-    if ("key" in result) next.push(result);
-    else {
+    if ("key" in result) {
+      next.push(result);
+      if (result.kind === "link") left.push({ id: result.key, kind: "link", ext: null });
+    } else {
       failed++;
       error ||= result.error;
       next.push(item);
     }
   }
   await extrasSaved().catch(() => undefined);
-  return { items: next, failed, error };
+  return { items: next, stored: left, failed, error };
 }
 
 async function sendLink(object: number, item: ExtraItem): Promise<ExtraItem | { error: string }> {
@@ -50,12 +57,11 @@ async function sendLink(object: number, item: ExtraItem): Promise<ExtraItem | { 
 async function sendFile(object: number, item: ExtraItem, percent: (value: number) => void): Promise<ExtraItem | { error: string }> {
   const kind = item.kind as FileKind;
   const ext = item.ext!;
-  const target = await prepareUpload(object, kind, ext);
+  const target = await prepareUpload(object, item.key, kind, ext);
   if (target.error !== undefined) return { error: target.error };
-  const body = ext === "mp4" || ext === "mov" ? await stripLocation(item.file!) : item.file!;
-  await put(target.url, body, FILE_TYPES[kind][ext]!, percent);
-  const { error } = await attachFile(object, target.id, kind, ext, item.name);
-  return error === undefined ? { ...item, key: target.id, file: undefined, saved: true } : { error };
+  if (target.url) await put(target.url, ext === "mp4" || ext === "mov" ? await stripLocation(item.file!) : item.file!, FILE_TYPES[kind][ext]!, percent);
+  const { error } = await attachFile(object, item.key, kind, ext, item.name);
+  return error === undefined ? { ...item, file: undefined, saved: true } : { error };
 }
 
 /** fetch не показывает, сколько уже отправлено, а 50 МБ с телефона уходят минуты. */
@@ -137,19 +143,25 @@ export function VideoEditor(props: Props) {
   );
 }
 
-export function DocsEditor(props: Props & { children?: ReactNode }) {
-  const { items, onChange, t } = props;
+/** Ссылка, которую вводят прямо сейчас. Живёт в форме: сохранение объекта добавит и её. */
+export type LinkDraft = { url: string; name: string; bad?: boolean };
+
+export const linkItem = (draft: LinkDraft): ExtraItem | null => {
+  const url = cleanLink(draft.url);
+  return url ? { key: crypto.randomUUID(), kind: "link", name: draft.name.trim(), url } : null;
+};
+
+export function DocsEditor(props: Props & { link?: LinkDraft; setLink: (link?: LinkDraft) => void }) {
+  const { items, onChange, t, link, setLink } = props;
   const x = t.object.extras;
   const { button, error } = useFiles(props, "document");
-  const [link, setLink] = useState<{ url: string; name: string }>();
-  const [bad, setBad] = useState<string>();
+  const full = items.filter((i) => i.kind === "link").length >= MAX_COUNT.link;
+  const bad = link?.bad && (full ? x.tooMany : x.linkBad);
   const add = () => {
-    const url = cleanLink(link!.url);
-    if (!url) return setBad(x.linkBad);
-    if (items.filter((i) => i.kind === "link").length >= MAX_COUNT.link) return setBad(x.tooMany);
-    onChange((now) => [...now, { key: crypto.randomUUID(), kind: "link", name: link!.name.trim(), url }]);
+    const item = full ? null : linkItem(link!);
+    if (!item) return setLink({ ...link!, bad: true });
+    onChange((now) => [...now, item]);
     setLink(undefined);
-    setBad(undefined);
   };
   /** Enter в этих полях добавляет ссылку, а не отправляет весь объект. */
   const enter = (event: React.KeyboardEvent) => {
@@ -163,10 +175,10 @@ export function DocsEditor(props: Props & { children?: ReactNode }) {
       {link ? (
         <div className="stack">
           <div className="g2 one">
-            <label className={`f ${bad ? "check" : ""}`}><span>{x.linkUrl}</span><input type="url" inputMode="url" autoFocus autoComplete="off" value={link.url} onKeyDown={enter} onChange={(event) => setLink({ ...link, url: event.target.value })} />{bad && <small role="alert">{bad}</small>}</label>
+            <label className={`f ${bad ? "check" : ""}`}><span>{x.linkUrl}</span><input name="link" type="url" inputMode="url" autoFocus autoComplete="off" value={link.url} onKeyDown={enter} onChange={(event) => setLink({ ...link, url: event.target.value, bad: false })} />{bad && <small role="alert">{bad}</small>}</label>
             <label className="f"><span>{x.linkName}</span><input autoComplete="off" maxLength={200} value={link.name} placeholder={x.linkExample} onKeyDown={enter} onChange={(event) => setLink({ ...link, name: event.target.value })} /></label>
           </div>
-          <div className="row"><button type="button" className="btn sm" onClick={add}>{x.linkSave}</button><button type="button" className="btn line sm" onClick={() => { setLink(undefined); setBad(undefined); }}>{t.common.cancel}</button></div>
+          <div className="row"><button type="button" className="btn sm" onClick={add}>{x.linkSave}</button><button type="button" className="btn line sm" onClick={() => setLink(undefined)}>{t.common.cancel}</button></div>
         </div>
       ) : (
         <div className="row wrap">{button}<button type="button" className="btn line sm" onClick={() => setLink({ url: "", name: "" })}><Icon name="link" />{x.add.link}</button></div>

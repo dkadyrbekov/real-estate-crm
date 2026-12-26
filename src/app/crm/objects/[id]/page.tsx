@@ -64,7 +64,7 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
               {tags.length > 0 && <ul className="tags">{tags.map((x) => <li key={x}>{x}</li>)}</ul>}
             </Section>
           )}
-          {papers.length > 0 && <Section title={t.object.extras.papers}><Private label={closedTo}><Papers t={t} object={o.id} items={papers} /></Private></Section>}
+          {closed && <Section title={t.object.extras.papers}><Private label={closedTo}>{papers.length > 0 && <Papers t={t} object={o.id} items={papers} />}<div><Link className="btn line sm" href={`/crm/objects/${o.id}/edit#papers`}><Icon name="plus" />{t.object.form.photoAdd}</Link></div></Private></Section>}
         </div>
         <aside className="stack" style={{ gap: 18 }}>
           <div className="only-desk">{head}</div>

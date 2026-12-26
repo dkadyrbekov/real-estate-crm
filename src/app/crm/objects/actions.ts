@@ -94,7 +94,9 @@ async function store(object: number, photo: PhotoRef, put: (path: string, small:
 export async function arrangePhotos(object: number, order: string[], removed: string[]): Promise<Result> {
   await requireStaff();
   const db = await supabaseUser();
-  for (const id of removed) {
+  // Часть могла уйти с прошлой попытки, когда ответ не дошёл.
+  const { data: left } = await db.from("object_photos").select("id").eq("object_id", object).in("id", removed);
+  for (const { id } of left ?? []) {
     const { error } = await db.rpc("remove_photo", { p_id: id });
     if (error) return explain(error);
   }

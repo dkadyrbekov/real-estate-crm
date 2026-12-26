@@ -100,6 +100,34 @@ test("видео, документы и ссылки: добавить, кто �
     await expect(dinara.getByRole("link", { name: "Договор.pdf" })).toBeVisible();
   });
 
+  await test.step("убранное после неудачного сохранения не остаётся, ссылка без «Добавить» не теряется", async () => {
+    await dinara.goto("/crm/objects/new");
+    await field(dinara, "owner_phone").fill("8 700 000 45 67");
+    await field(dinara, "district").selectOption("karatau");
+    await field(dinara, "rooms").fill("1");
+    await field(dinara, "price").fill("15000000");
+    const file = (name: string) => ({ name, mimeType: "application/pdf", buffer: pdf });
+    await dinara.getByLabel("Прикрепить документ").setInputFiles([file("Первый.pdf"), file("Второй.pdf")]);
+    // Второй файл уходит в хранилище, но ответ сайта о нём теряется.
+    let puts = 0;
+    await dinara.route("**/storage/v1/object/upload/sign/**", async (route) => {
+      await route.continue();
+      if (++puts === 2) await dinara.route("**/crm/objects/new", (lost) => (lost.request().method() === "POST" ? lost.abort() : lost.continue()));
+    });
+    await dinara.getByRole("button", { name: "Сохранить объект" }).click();
+    await expect(dinara.getByText(/не загрузились файлы: 1/)).toBeVisible();
+    await dinara.unrouteAll();
+    await dinara.getByRole("button", { name: "Убрать: Первый.pdf" }).click();
+    await dinara.getByRole("button", { name: "Добавить ссылку" }).click();
+    await dinara.getByLabel("Адрес ссылки").fill("youtube.com/watch");
+    await dinara.getByRole("button", { name: "Сохранить объект" }).click();
+    await dinara.waitForURL(/\/crm\/objects\/\d+$/);
+    await expect(dinara.getByRole("link", { name: "Второй.pdf" })).toHaveCount(1);
+    await expect(dinara.getByRole("link", { name: "youtube.com" })).toBeVisible();
+    await expect(dinara.getByText("Первый.pdf")).toHaveCount(0);
+    expect((await db.storage.from("documents").list(dinara.url().split("/").pop())).data).toHaveLength(1);
+  });
+
   await test.step("по-казахски на компьютере", async () => {
     const admin = await device(browser, DESKTOP);
     await login(admin, PEOPLE.admin.phone, PASSWORD);

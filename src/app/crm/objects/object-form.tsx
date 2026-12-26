@@ -14,7 +14,7 @@ import type { Extra } from "@/lib/extras";
 import type { OwnerValues } from "@/lib/person";
 import { findOwner, saveObject, type FoundOwner } from "./actions";
 import { Dictation } from "./dictation";
-import { DocsEditor, fromExtra, saveExtras, VideoEditor, type ExtraItem } from "./extras-editor";
+import { DocsEditor, fromExtra, linkItem, saveExtras, VideoEditor, type ExtraItem, type LinkDraft, type Stored } from "./extras-editor";
 import { fromSaved, PhotoEditor, savePhotos, type PhotoItem } from "./photo-editor";
 
 type Props = {
@@ -65,6 +65,9 @@ function Editor({ lang, id: savedId, initial, photos, extras = [], source, copie
   const [id, setId] = useState(savedId);
   const [items, setItems] = useState<PhotoItem[]>(() => (source ? photos.map((p) => fromSaved(source, p)) : []));
   const [files, setFiles] = useState<ExtraItem[]>(() => extras.map(fromExtra));
+  const [link, setLink] = useState<LinkDraft>();
+  /** Что уже лежит у объекта, с учётом неудачных попыток сохранить: отсюда видно, что человек убрал. */
+  const stored = useRef<{ photos: string[]; extras: Stored[] }>({ photos: source === savedId ? photos.map((p) => p.id) : [], extras });
   const [errors, setErrors] = useState<FieldErrors>({});
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState<string>();
@@ -163,6 +166,20 @@ function Editor({ lang, id: savedId, initial, photos, extras = [], source, copie
     setError(undefined);
     const check = parseObject(v);
     if (Object.keys(check.errors).length) return fail(x.err.check, check.errors);
+    // Ссылку ввели, но «Добавить» не нажали: добавляем сами или показываем, что в ней не так.
+    let list = files;
+    if (link?.url.trim()) {
+      const item = linkItem(link);
+      if (!item) {
+        setLink({ ...link, bad: true });
+        fail(x.err.check);
+        requestAnimationFrame(() => document.querySelector<HTMLElement>('form [name="link"]')?.focus());
+        return;
+      }
+      list = [...files, item];
+      setFiles(list);
+      setLink(undefined);
+    }
     setBusy(x.form.saving);
     try {
       // Enter в поле телефона: форма ещё не успела подставить хозяина.
@@ -171,11 +188,12 @@ function Editor({ lang, id: savedId, initial, photos, extras = [], source, copie
       // Дальше повторное нажатие правит этот же объект, а не создаёт второй.
       setId(saved.id);
       localStorage.removeItem(draftKey);
-      const original = source === saved.id ? photos.map((p) => p.id) : [];
-      const result = await savePhotos(saved.id, items, original, (n, all) => setBusy(x.form.uploading(n, all)));
+      const result = await savePhotos(saved.id, items, stored.current.photos, (n, all) => setBusy(x.form.uploading(n, all)));
       setItems(result.items);
-      const more = await saveExtras(saved.id, files, extras.map((e) => e.id), (n, all, percent) => setBusy(x.extras.uploading(n, all, percent)));
+      stored.current.photos = [...new Set([...(result.error ? stored.current.photos : []), ...result.items.flatMap((i) => (i.saved && i.object === saved.id ? [i.saved.id] : []))])];
+      const more = await saveExtras(saved.id, list, stored.current.extras, (n, all, percent) => setBusy(x.extras.uploading(n, all, percent)));
       setFiles(more.items);
+      stored.current.extras = more.stored;
       if (result.failed) return fail(x.form.photosFailed(result.failed));
       if (more.failed) return fail([x.extras.failed(more.failed), more.error].filter(Boolean).join(" "));
       if (result.error || more.error) return fail((result.error ?? more.error)!);
@@ -335,7 +353,7 @@ function Editor({ lang, id: savedId, initial, photos, extras = [], source, copie
               </Section>
               <Section title={x.extras.media}><PhotoEditor items={items} onChange={setItems} t={t} /><VideoEditor items={files} onChange={setFiles} t={t} /></Section>
               <Section title={x.form.text}>{area("description", leaks(v.description))}</Section>
-              <Section title={x.extras.papersAndNote}><Private label={closedTo}><DocsEditor items={files} onChange={setFiles} t={t} />{area("note")}</Private></Section>
+              <Section id="papers" title={x.extras.papersAndNote}><Private label={closedTo}><DocsEditor items={files} onChange={setFiles} t={t} link={link} setLink={setLink} />{area("note")}</Private></Section>
             </div>
             <Summary t={t} missing={missing.map(label)} useful={[...useful.map(label), ...(items.length ? [] : [x.form.photos])]}>
               {error && <p className="err" role="alert">{error}</p>}
