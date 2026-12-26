@@ -25,7 +25,7 @@ export async function login(page: Page, phone: string, password: string) {
 
 export async function clearDatabase() {
   // Объекты и хозяева держат сотрудников, поэтому сначала они.
-  for (const table of ["objects", "owners"]) {
+  for (const table of ["objects", "owners", "clients"]) {
     const { error } = await db.from(table).delete().gt("id", 0);
     if (error) throw error;
   }

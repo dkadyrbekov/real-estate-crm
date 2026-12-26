@@ -9,6 +9,7 @@ import { getDict, type Dict, type Lang } from "@/i18n";
 import { CHOICES, groups, leaks, LISTS, money, parseObject, REQUIRED, type ChoiceField, type Deal, type FieldErrors, type ListField, type TextField, type Values } from "@/lib/object";
 import { formatPhone, parsePhone } from "@/lib/phone";
 import type { PhotoRef } from "@/lib/photo-url";
+import type { OwnerValues } from "@/lib/person";
 import { findOwner, saveObject, type FoundOwner } from "./actions";
 import { fromSaved, PhotoEditor, savePhotos, type PhotoItem } from "./photo-editor";
 
@@ -19,6 +20,8 @@ type Props = {
   copied?: boolean; shared?: boolean;
   /** Агент объекта: его хозяева привязываются, чужие только подсказываются. */
   agent: string;
+  /** Уже записанные хозяева этого агента: подсказка под полем телефона. */
+  owners: OwnerValues[];
   draftKey: string;
   /** Объект изменили после черновика: черновик устарел. */
   version?: string;
@@ -48,7 +51,7 @@ const USEFUL: Record<Deal, TextField[]> = {
 const OWNER = ["owner_first_name", "owner_last_name", "owner_phone2"] as const;
 const MONEY: TextField[] = ["price", "final_price", "deposit"];
 
-function Editor({ lang, id: savedId, initial, photos, source, copied, shared, agent, draftKey, version, ready }: Props & { ready: boolean }) {
+function Editor({ lang, id: savedId, initial, photos, source, copied, shared, agent, owners: known, draftKey, version, ready }: Props & { ready: boolean }) {
   const t = getDict(lang);
   const x = t.object;
   const router = useRouter();
@@ -61,6 +64,8 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState<string>();
   const [owners, setOwners] = useState<FoundOwner[]>([]);
+  const [checkedPhone, setCheckedPhone] = useState<string | null>(null);
+  const [second, setSecond] = useState<FoundOwner[]>([]);
 
   /** Чьи имя и второй телефон сейчас в форме. */
   const shown = useRef({ phone: parsePhone(v.owner_phone), checked: false });
@@ -83,8 +88,9 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
     const patch: Partial<Values> = { owner_phone: formatPhone(phone) };
     const own = phone === parsePhone(initial.owner_phone);
     if (own && changed) for (const key of OWNER) patch[key] = initial[key];
-    const found = own && !copied ? [] : await findOwner(phone);
+    const found = own && savedId !== null ? [] : await findOwner(phone);
     setOwners(found);
+    setCheckedPhone(phone);
     const known = found.find((o) => o.agent.id === agent && o.visible);
     if (known && !own) {
       patch.owner_first_name = known.first_name ?? "";
@@ -93,6 +99,12 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
     }
     set(patch);
     return patch;
+  }
+
+  /** Второй телефон только предупреждает: привязка идёт по основному. */
+  async function checkSecond() {
+    const phone = parsePhone(v.owner_phone2);
+    setSecond(phone && phone !== parsePhone(initial.owner_phone2) ? await findOwner(phone) : []);
   }
 
   function fail(message: string, fields: FieldErrors = {}) {
@@ -129,11 +141,11 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
   const label = (key: TextField) => (key === "price" && v.deal === "rent" ? x.f.rent : x.f[key]);
   const hint = (key: TextField, extra?: string) => (errors[key] ? x.err[errors[key]] : extra);
   const mark = (key: TextField) => `f ${errors[key] ? "check" : ""}`;
-  const input = (key: TextField, props: { hint?: string; type?: string; mode?: "numeric" | "decimal" | "tel"; onBlur?: () => void; warn?: boolean } = {}) => (
+  const input = (key: TextField, props: { hint?: string; type?: string; mode?: "numeric" | "decimal" | "tel"; onBlur?: () => void; warn?: boolean; list?: string; readOnly?: boolean } = {}) => (
     <label className={mark(key)}>
       <span>{label(key)}</span>
       <input
-        name={key} value={v[key]} type={props.type ?? "text"} inputMode={props.mode} autoComplete="off" aria-invalid={Boolean(errors[key])}
+        name={key} value={v[key]} type={props.type ?? "text"} inputMode={props.mode} list={props.list} readOnly={props.readOnly} autoComplete="off" aria-invalid={Boolean(errors[key])}
         onChange={(event) => set({ [key]: event.target.value })}
         onBlur={() => {
           const digits = v[key].replace(/[\s₸]/g, "");
@@ -178,7 +190,15 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
   const perMeter = sale && Number(parsed.price) > 0 && Number(parsed.area) > 0 ? x.perMeter(money(Number(parsed.price) / Number(parsed.area))) : undefined;
   const missing = REQUIRED.filter((key) => !v[key].trim());
   const useful = USEFUL[v.deal].filter((key) => !v[key].trim());
-  const others = owners.filter((o) => o.agent.id !== agent);
+  const others = [...new Map([...owners, ...second].filter((o) => o.agent.id !== agent).map((o) => [o.agent.id, o])).values()];
+  // Объект привяжется к уже записанному хозяину: его данные меняют в его карточке, отсюда база их не возьмёт.
+  const phone = parsePhone(v.owner_phone);
+  const same = savedId !== null && phone === parsePhone(initial.owner_phone);
+  const mine = owners.find((o) => o.agent.id === agent && o.visible);
+  const linked: Partial<OwnerValues> | undefined = same || !phone ? undefined
+    : known.find((o) => o.owner_phone === formatPhone(phone))
+      ?? (mine && phone === checkedPhone ? { owner_first_name: mine.first_name ?? "", owner_last_name: mine.last_name ?? "", owner_phone2: mine.phone2 ?? "" } : undefined);
+  const own = (key: (typeof OWNER)[number]) => ({ readOnly: Boolean(linked?.[key]) });
 
   return (
     <>
@@ -196,6 +216,7 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
             shown.current = { phone: parsePhone(initial.owner_phone), checked: false };
             setErrors({});
             setOwners([]);
+            setSecond([]);
             setRestored(false);
           }}>{x.form.discard}</button>
         </Note>
@@ -213,11 +234,12 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
               )}
               <Section title={x.form.owner}>
                 <Private label={closedTo}>
-                  <div className="g2 one">{input("owner_phone", { type: "tel", onBlur: () => void checkOwner() })}{input("owner_phone2", { type: "tel" })}{input("owner_first_name")}{input("owner_last_name")}</div>
+                  <div className="g2 one">{input("owner_phone", { type: "tel", list: "owners", hint: known.length ? x.form.ownerPick : undefined, onBlur: () => void checkOwner() })}{input("owner_phone2", { type: "tel", onBlur: () => void checkSecond(), ...own("owner_phone2") })}{input("owner_first_name", own("owner_first_name"))}{input("owner_last_name", own("owner_last_name"))}</div>
+                  <datalist id="owners">{known.map((o) => <option key={o.owner_phone} value={o.owner_phone}>{[o.owner_first_name, o.owner_last_name].filter(Boolean).join(" ")}</option>)}</datalist>
                 </Private>
-                {others.length < owners.length && <Note icon="user"><p>{x.form.ownerMine}</p></Note>}
+                {linked && <Note icon="user"><p>{x.form.ownerMine}</p></Note>}
                 {others.map((o) => (
-                  <Note key={o.agent.phone} icon="warn" tone="warn">
+                  <Note key={o.agent.id} icon="warn" tone="warn">
                     <p className="strong">{x.form.ownerOther(o.agent.name)}</p>
                     <p>{x.form.ownerOtherText}</p>
                     {o.agent.phone && <a className="btn line sm" style={{ alignSelf: "flex-start" }} href={`tel:${o.agent.phone}`}><Icon name="phone" />{x.call}</a>}

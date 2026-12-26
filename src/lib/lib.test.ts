@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deviceLabel } from "./device-label";
+import { parseClient, readNumber } from "./person";
 import { countFilters, parseFilters, toQuery } from "./filters";
 import { emptyValues, leaks, parseObject, toValues, type Values } from "./object";
 import { authEmail, formatPhone, parsePhone } from "./phone";
@@ -92,5 +93,23 @@ describe("фильтры каталога", () => {
     const filters = parseFilters({ price_max: "28,5", floor_min: "2.5", floor_max: "99999", year_min: "28 500 000", area_min: "40,5", agent: "-".repeat(36) });
     expect(filters).toMatchObject({ min: { floor: 3, year: 2100, area: 40.5 }, max: { price: 28_500_000, floor: 200 }, agent: undefined });
     expect(parseFilters({ deal: "rent", price_max: "500" }).max.price).toBe(500);
+  });
+});
+
+describe("клиент", () => {
+  it("числа читаются так, как их пишут", () => {
+    expect(["35 000 000 ₸", "35.000.000", "35 млн", "28,5 млн", "150.000", "45,5", "35"].map(readNumber)).toEqual([35e6, 35e6, 35e6, 28.5e6, 150_000, 45.5, 35]);
+    expect(readNumber("дорого")).toBeNaN();
+  });
+  it("бюджет в миллионах только у покупки, чужие значения отбрасываются", () => {
+    const form = (fields: Record<string, string>) => {
+      const data = new FormData();
+      for (const [key, value] of Object.entries({ phone: "8 700 000 62 11", ...fields })) data.append(key, value);
+      return parseClient(data);
+    };
+    expect(form({ deal: "sale", price_max: "35", rooms: "4", districts: "almaty" }).data).toMatchObject({ phone: "+77000006211", price_max: 35e6, rooms: [4], districts: [], not_first: false });
+    expect(form({ deal: "rent", price_max: "35" }).error).toBe("price");
+    expect(form({ deal: "sale", price_max: "35 000" }).error).toBe("price");
+    expect(form({ phone2: "123" }).error).toBe("phone2");
   });
 });

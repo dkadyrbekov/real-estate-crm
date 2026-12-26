@@ -1,3 +1,4 @@
+import { clean } from "./person";
 import { CHOICES, LISTS, STATUSES, type Deal, type Status } from "./object";
 
 // Фильтры каталога живут в адресе страницы: на них можно вернуться и ими можно поделиться.
@@ -24,7 +25,7 @@ export type Filters = {
   status?: Status; agent?: string; period?: Period;
 };
 
-const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
+const one = (value: string | string[] | undefined) => clean(Array.isArray(value) ? value[0] : value);
 const many = (value: string | string[] | undefined, allowed: readonly string[]) => {
   const given = [value ?? []].flat();
   return allowed.filter((x) => given.includes(x));

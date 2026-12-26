@@ -9,12 +9,16 @@ export default async function CrmLayout({ children }: LayoutProps<"/crm">) {
   const t = await dict();
   const items = [
     { href: "/crm/objects" as const, icon: "home" as const, label: t.nav.objects },
+    { href: "/crm/owners" as const, icon: "key" as const, label: t.nav.owners },
+    { href: "/crm/clients" as const, icon: "user" as const, label: t.nav.clients },
     ...(isAdmin(me) ? [{ href: "/crm/staff" as const, icon: "team" as const, label: t.nav.staff }] : []),
-    { href: "/crm/account" as const, icon: "user" as const, label: t.nav.account },
+    { href: "/crm/account" as const, icon: "gear" as const, label: t.nav.account },
   ];
   const links = items.map((item) => (
     <NavLink key={item.href} href={item.href}><Icon name={item.icon} size={22} /><span>{item.label}</span></NavLink>
   ));
+  // На телефоне в нижнее меню помещаются четыре раздела. У администратора их больше, остальное за «Ещё».
+  const tabs = !isAdmin(me) ? links : [...links.slice(0, 3), <NavLink key="more" href="/crm/more" also={["/crm/staff", "/crm/account"]}><Icon name="filter" size={22} /><span>{t.nav.more}</span></NavLink>];
   return (
     <div className="crm">
       <aside className="side">
@@ -25,7 +29,7 @@ export default async function CrmLayout({ children }: LayoutProps<"/crm">) {
         </p>
       </aside>
       <main className="main">{children}</main>
-      <nav className="tabs" aria-label={t.nav.label}>{links}</nav>
+      <nav className="tabs" aria-label={t.nav.label}>{tabs}</nav>
     </div>
   );
 }
