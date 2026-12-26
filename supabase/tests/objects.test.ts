@@ -202,3 +202,31 @@ describe("фото", () => {
     expect(data!.map((p) => p.id)).toEqual(order);
   });
 });
+
+describe("поиск", () => {
+  it("закрытое находится только в объектах, которые можно править", async () => {
+    const [mine, other, admin] = [await user("agent"), await user("agent"), await user("admin")];
+    const phone = randomPhone();
+    const word = `жк${phone.slice(-6)}`;
+    const id = await save(mine.db, flat(phone, { complex: `Нур ${word}`, flat: `${phone.slice(-5)}Б` }));
+    const find = async (db: SupabaseClient, q: string) => (await db.rpc("search_objects", { p_query: q })).data;
+    for (const q of [word.toUpperCase(), `нурсат ${word}`, String(id)]) for (const u of [mine, other, admin]) expect(await find(u.db, q), q).toEqual([id]);
+    const national = `8 ${phone.slice(2, 5)} ${phone.slice(5, 8)}-${phone.slice(8)}`;
+    for (const q of [phone, national, `${phone.slice(-5)}б`, `${word} сейтов`, `${word} соседки`, `15а, ${word}`]) {
+      expect(await find(mine.db, q), q).toEqual([id]);
+      expect(await find(admin.db, q), q).toEqual([id]);
+      expect(await find(other.db, q), q).toEqual([]);
+    }
+    expect(await find(mine.db, `${word} %`)).toEqual([]);
+    expect(await find(mine.db, "  ")).toEqual([]);
+    expect((await guest().rpc("search_objects", { p_query: word })).error?.code).toBe(FORBIDDEN);
+    expect((await (await signIn(mine)).client.rpc("search_objects", { p_query: word })).error?.code).toBe(FORBIDDEN);
+  });
+
+  it("последний этаж считает база", async () => {
+    const mine = await user("agent");
+    const ids = [await save(mine.db, flat(randomPhone(), { floor: 5, floors: 5 })), await save(mine.db, flat(randomPhone(), { floor: 4, floors: 5 })), await save(mine.db, flat())];
+    const { data } = await mine.db.from("objects").select("last_floor").in("id", ids).order("id");
+    expect(data!.map((o) => o.last_floor)).toEqual([true, false, null]);
+  });
+});
