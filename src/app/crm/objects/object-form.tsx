@@ -6,11 +6,13 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { Icon } from "@/components/icons";
 import { Note, Private, Section } from "@/components/ui";
 import { getDict, type Dict, type Lang } from "@/i18n";
-import { CHOICES, groups, leaks, LISTS, money, parseObject, REQUIRED, type ChoiceField, type Deal, type FieldErrors, type ListField, type TextField, type Values } from "@/lib/object";
+import { applyHeard, type Heard } from "@/lib/dictation";
+import { CHOICES, groups, leaks, LISTS, money, parseObject, REQUIRED, type ChoiceField, type Deal, type Field, type FieldErrors, type ListField, type TextField, type Values } from "@/lib/object";
 import { formatPhone, parsePhone } from "@/lib/phone";
 import type { PhotoRef } from "@/lib/photo-url";
 import type { OwnerValues } from "@/lib/person";
 import { findOwner, saveObject, type FoundOwner } from "./actions";
+import { Dictation } from "./dictation";
 import { fromSaved, PhotoEditor, savePhotos, type PhotoItem } from "./photo-editor";
 
 type Props = {
@@ -66,6 +68,8 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
   const [owners, setOwners] = useState<FoundOwner[]>([]);
   const [checkedPhone, setCheckedPhone] = useState<string | null>(null);
   const [second, setSecond] = useState<FoundOwner[]>([]);
+  /** Что заполнено с голоса и что из этого проверить, за все записи. Поправленное руками отсюда уходит. */
+  const [said, setSaid] = useState<{ texts: string[]; filled: Field[]; check: Field[]; empty: boolean }>();
 
   /** Чьи имя и второй телефон сейчас в форме. filled: их подставила форма, а не набрал человек. */
   const shown = useRef({ phone: parsePhone(v.owner_phone), checked: false, filled: savedId === null && initial.owner_phone !== "" });
@@ -77,41 +81,71 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
   const set = (patch: Partial<Values>) => {
     setValues((now) => ({ ...now, ...patch }));
     setErrors((now) => Object.fromEntries(Object.entries(now).filter(([key]) => !(key in patch))));
+    const kept = (key: Field) => !(key in patch) || patch[key] === v[key];
+    setSaid((now) => now && { ...now, filled: now.filled.filter(kept), check: now.check.filter(kept) });
   };
 
-  /** Имя и второй телефон идут за телефоном хозяина: сменился номер, показываем то, что записано за новым. Возвращает, что поменялось в форме. */
-  async function checkOwner(): Promise<Partial<Values>> {
-    const phone = parsePhone(v.owner_phone);
+  /** Имя и второй телефон идут за телефоном хозяина: сменился номер, показываем то, что записано за новым. dictated: сказано вместе с номером, это не стираем. Возвращает, что поменялось в форме. */
+  async function checkOwner(dictated: Partial<Values> = {}): Promise<Partial<Values>> {
+    const phone = parsePhone(dictated.owner_phone ?? v.owner_phone);
     if (!phone || (phone === shown.current.phone && shown.current.checked)) return {};
     const changed = phone !== shown.current.phone;
-    const { filled } = shown.current;
+    const previous = shown.current;
+    const { filled } = previous;
     shown.current = { phone, checked: true, filled: false };
     const patch: Partial<Values> = { owner_phone: formatPhone(phone) };
     const own = phone === parsePhone(initial.owner_phone);
-    if (own && changed) for (const key of OWNER) patch[key] = initial[key];
-    const found = own && savedId !== null ? [] : await findOwner(phone);
+    if (own && changed) for (const key of OWNER) patch[key] = dictated[key] || initial[key];
+    const found = own && savedId !== null ? [] : await findOwner(phone).catch((error) => {
+      // Связь пропала: сохранение спросит ещё раз.
+      shown.current = previous;
+      throw error;
+    });
     setOwners(found);
     setCheckedPhone(phone);
     const known = found.find((o) => o.agent.id === agent && o.visible);
     if (known && (!own || savedId === null)) {
       // Чего у хозяина ещё не записано, то можно дополнить отсюда.
-      const typed = (key: (typeof OWNER)[number]) => (own ? v[key] : "");
+      const typed = (key: (typeof OWNER)[number]) => dictated[key] ?? (own ? v[key] : "");
       patch.owner_first_name = known.first_name || typed("owner_first_name");
       patch.owner_last_name = known.last_name || typed("owner_last_name");
       patch.owner_phone2 = known.phone2 ? formatPhone(known.phone2) : typed("owner_phone2");
       shown.current.filled = true;
     } else if (!own && filled) {
       // Подставленное от прежнего хозяина новому не достаётся.
-      for (const key of OWNER) patch[key] = "";
+      for (const key of OWNER) patch[key] = dictated[key] ?? "";
     }
     set(patch);
     return patch;
   }
 
   /** Второй телефон только предупреждает: привязка идёт по основному. */
-  async function checkSecond() {
-    const phone = parsePhone(v.owner_phone2);
+  async function checkSecond(value = v.owner_phone2) {
+    const phone = parsePhone(value);
     setSecond(phone && phone !== parsePhone(initial.owner_phone2) ? await findOwner(phone) : []);
+  }
+
+  async function hear(text: string, heard: Heard) {
+    const { patch, filled, check } = applyHeard(v, heard, savedId === null && !copied);
+    // Данные записанного хозяина меняют в его карточке: сказанное имя относится к нему, только если назван другой номер.
+    if (!patch.owner_phone || parsePhone(patch.owner_phone) === parsePhone(v.owner_phone)) for (const key of OWNER) if (linked?.[key]) delete patch[key];
+    // Названы другой номер и другое имя: неназванное от прежнего хозяина новому не достаётся.
+    const before = parsePhone(v.owner_phone);
+    const otherName = (["owner_first_name", "owner_last_name"] as const).some((key) => patch[key] && v[key].trim() && patch[key].toLowerCase() !== v[key].trim().toLowerCase());
+    if (before && patch.owner_phone && parsePhone(patch.owner_phone) !== before && otherName) for (const key of OWNER) patch[key] ??= "";
+    set(patch);
+    let owner: Partial<Values> = {};
+    try {
+      if (patch.owner_phone) owner = await checkOwner(patch);
+      if (patch.owner_phone2) await checkSecond(patch.owner_phone2);
+    } catch {
+      // Связь пропала: заполненное остаётся, хозяина сверит сохранение.
+    }
+    const fromVoice = (key: Field) => key in patch && (key === "owner_phone" || !(key in owner) || owner[key] === patch[key]);
+    const fresh = filled.filter(fromVoice);
+    // Сомнительное из прошлых записей остаётся отмеченным, пока его не поправят или не назовут заново.
+    const older = (keys: Field[] = []) => keys.filter((key) => !fresh.includes(key));
+    setSaid((now) => ({ texts: [...(now?.texts ?? []), text], filled: [...older(now?.filled), ...fresh], check: [...older(now?.check), ...check.filter(fromVoice)], empty: Object.keys(patch).length === 0 }));
   }
 
   function fail(message: string, fields: FieldErrors = {}) {
@@ -146,8 +180,8 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
   }
 
   const label = (key: TextField) => (key === "price" && v.deal === "rent" ? x.f.rent : x.f[key]);
-  const hint = (key: TextField, extra?: string) => (errors[key] ? x.err[errors[key]] : extra);
-  const mark = (key: TextField) => `f ${errors[key] ? "check" : ""}`;
+  const hint = (key: TextField, extra?: string) => (errors[key] ? x.err[errors[key]] : said?.check.includes(key) ? x.voice.unsure : extra);
+  const mark = (key: TextField) => `f ${said?.filled.includes(key) ? "voice" : ""} ${errors[key] || said?.check.includes(key) ? "check" : ""}`;
   const input = (key: TextField, props: { hint?: string; type?: string; mode?: "numeric" | "decimal" | "tel"; onBlur?: () => void; warn?: boolean; list?: string; readOnly?: boolean } = {}) => (
     <label className={mark(key)}>
       <span>{label(key)}</span>
@@ -183,11 +217,14 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
     </label>
   );
   const chips = (key: ListField) => (
+    <div className={`stack said ${said?.filled.includes(key) ? "voice" : ""}`}>
     <div className="chips" role="group" aria-label={x.f[key]}>
       {LISTS[key].map((o) => {
         const on = v[key].includes(o);
         return <button key={o} type="button" className="chip" aria-pressed={on} onClick={() => set({ [key]: on ? v[key].filter((y) => y !== o) : [...v[key], o] })}>{(x.list[key] as Record<string, string>)[o]}</button>;
       })}
+    </div>
+    {said?.check.includes(key) && <small>{x.voice.unsure}</small>}
     </div>
   );
 
@@ -211,7 +248,7 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
     <>
       <div className="top">
         <Link href={savedId ? `/crm/objects/${savedId}` : "/crm/objects"} className="btn icon soft" aria-label={t.common.back}><Icon name="back" /></Link>
-        <h1>{savedId ? x.form.editing(savedId) : x.form.new}</h1>
+        <h1>{savedId ? x.form.editing(savedId) : said ? x.voice.check : x.form.new}</h1>
       </div>
       {copied && source && <Note icon="copy"><p>{x.form.copied(source)}</p></Note>}
       {restored && (
@@ -228,6 +265,16 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
           }}>{x.form.discard}</button>
         </Note>
       )}
+      <Note icon="mic">
+        {said ? (
+          <div role="status" className="stack" style={{ gap: 6 }}>
+            {said.empty && <p className="strong">{x.voice.nothing}</p>}
+            {said.filled.length > 0 && <p className="strong">{x.voice.filled(said.filled.length)}{said.check.length > 0 && `. ${x.voice.doubtful(said.check.length)}`}</p>}
+            {said.texts.map((text, i) => <p key={i}>«{text}»</p>)}
+          </div>
+        ) : <p><span className="strong">{x.voice.lead}</span> {savedId ? x.voice.editText : x.voice.text}</p>}
+        <Dictation t={x.voice} deal={v.deal} again={said !== undefined} disabled={!ready || busy !== undefined} onHeard={hear} />
+      </Note>
       <form onSubmit={(event) => { event.preventDefault(); void submit(); }} noValidate>
         <fieldset className="plain" disabled={!ready || busy !== undefined}>
           <div className="two">

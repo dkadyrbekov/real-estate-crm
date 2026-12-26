@@ -16,6 +16,8 @@ const PATHS = {
   x: <path d="M6 6l12 12M18 6L6 18" />,
   next: <path d="M9 5l7 7-7 7" />,
   back: <path d="M15 5l-7 7 7 7" />,
+  mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>,
+  stop: <rect x="6" y="6" width="12" height="12" rx="1.500" />,
   warn: <path d="M12 4L2.500 20h19zM12 10v4M12 17v.5" />,
 };
 export type IconName = keyof typeof PATHS;
