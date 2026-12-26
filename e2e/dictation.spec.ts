@@ -89,6 +89,12 @@ test("диктовка заполняет форму, а поверх запол
     await expect(field(page, "price")).toHaveValue(/28.000.000/);
     await expect(field(page, "floors")).toHaveValue("10");
     await expect(field(page, "final_price")).toHaveValue(/27.000.000/);
+    // У того же хозяина новый номер: фамилия остаётся.
+    next = { text: "У Марата теперь номер 8 700 000 99 99.", heard: { owner_first_name: "Марат", owner_phone: "87000009999", has: none, has_not: none, unsure: [] } };
+    await speak(page, "Надиктовать ещё");
+    await finish(page);
+    await expect(field(page, "owner_phone")).toHaveValue("+7 700 000 99 99");
+    await expect(field(page, "owner_last_name")).toHaveValue("Сейтов");
     // Другой номер и другое имя: фамилия прежнего хозяина к новому не попадает.
     next = { text: "Хозяйка теперь Гульнара, 8 700 000 31 08.", heard: { owner_first_name: "Гульнара", owner_phone: "87000003108", has: none, has_not: none, unsure: [] } };
     await speak(page, "Надиктовать ещё");

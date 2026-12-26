@@ -90,12 +90,17 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
     const phone = parsePhone(dictated.owner_phone ?? v.owner_phone);
     if (!phone || (phone === shown.current.phone && shown.current.checked)) return {};
     const changed = phone !== shown.current.phone;
-    const { filled } = shown.current;
+    const previous = shown.current;
+    const { filled } = previous;
     shown.current = { phone, checked: true, filled: false };
     const patch: Partial<Values> = { owner_phone: formatPhone(phone) };
     const own = phone === parsePhone(initial.owner_phone);
     if (own && changed) for (const key of OWNER) patch[key] = dictated[key] || initial[key];
-    const found = own && savedId !== null ? [] : await findOwner(phone);
+    const found = own && savedId !== null ? [] : await findOwner(phone).catch((error) => {
+      // Связь пропала: сохранение спросит ещё раз.
+      shown.current = previous;
+      throw error;
+    });
     setOwners(found);
     setCheckedPhone(phone);
     const known = found.find((o) => o.agent.id === agent && o.visible);
@@ -126,7 +131,8 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
     if (!patch.owner_phone || parsePhone(patch.owner_phone) === parsePhone(v.owner_phone)) for (const key of OWNER) if (linked?.[key]) delete patch[key];
     // Названы другой номер и другое имя: неназванное от прежнего хозяина новому не достаётся.
     const before = parsePhone(v.owner_phone);
-    if (before && patch.owner_phone && parsePhone(patch.owner_phone) !== before && (patch.owner_first_name || patch.owner_last_name)) for (const key of OWNER) patch[key] ??= "";
+    const otherName = (["owner_first_name", "owner_last_name"] as const).some((key) => patch[key] && v[key].trim() && patch[key].toLowerCase() !== v[key].trim().toLowerCase());
+    if (before && patch.owner_phone && parsePhone(patch.owner_phone) !== before && otherName) for (const key of OWNER) patch[key] ??= "";
     set(patch);
     let owner: Partial<Values> = {};
     try {
