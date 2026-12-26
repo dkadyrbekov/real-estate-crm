@@ -37,6 +37,7 @@ export async function cleanUp() {
     const own = await server().from("objects").delete().in("agent_id", created);
     if (own.error) throw own.error;
     await server().from("owners").delete().in("agent_id", created);
+    await server().from("clients").delete().in("agent_id", created);
   }
   for (const id of created.splice(0)) await server().auth.admin.deleteUser(id);
 }
