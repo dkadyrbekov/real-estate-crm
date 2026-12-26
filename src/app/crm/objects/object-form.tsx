@@ -318,7 +318,7 @@ function Editor({ lang, id: savedId, initial, photos, extras = [], source, copie
                 {linked && <Note icon="user"><p>{x.form.ownerMine}</p></Note>}
                 {others.map((o) => (
                   <Note key={o.agent.id} icon="warn" tone="warn">
-                    <p className="strong">{x.form.ownerOther(o.agent.name)}</p>
+                    <p className="strong">{(o.agent.dismissed ? x.form.ownerGone : x.form.ownerOther)(o.agent.name)}</p>
                     <p>{x.form.ownerOtherText}</p>
                     {o.agent.phone && <a className="btn line sm" style={{ alignSelf: "flex-start" }} href={`tel:${o.agent.phone}`}><Icon name="phone" />{x.call}</a>}
                   </Note>

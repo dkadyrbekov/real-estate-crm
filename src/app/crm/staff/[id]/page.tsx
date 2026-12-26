@@ -2,11 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Confirm, Field, Form } from "@/components/form";
 import { Icon } from "@/components/icons";
+import { Note } from "@/components/ui";
 import { currentLang, dict } from "@/i18n/server";
 import { requireAdmin } from "@/lib/access";
+import { shortDate } from "@/lib/date";
 import { formatPhone } from "@/lib/phone";
-import { listStaff } from "@/lib/staff";
-import { removeDevice, resetPassword, setRole, setSlots, transferOwnership, updateStaff } from "../actions";
+import { activeStaff, listStaff, staffRecords } from "@/lib/staff";
+import { dismissStaff, removeDevice, resetPassword, restoreStaff, setRole, setSlots, transferOwnership, updateStaff } from "../actions";
+import { RecordsForm } from "../records-form";
 import { SecretForm } from "../secret";
 import { secretTexts } from "../texts";
 
@@ -19,21 +22,53 @@ export default async function StaffCardPage({ params }: PageProps<"/crm/staff/[i
   const person = UUID.test(id) ? (await listStaff(id))[0] : undefined;
   if (!person) notFound();
   const t = await dict();
-  const format = new Intl.DateTimeFormat((await currentLang()) === "kk" ? "kk-KZ" : "ru-RU", {
+  const lang = await currentLang();
+  const format = new Intl.DateTimeFormat(lang === "kk" ? "kk-KZ" : "ru-RU", {
     day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Almaty",
   });
   const date = (value: string) => format.format(new Date(value));
   const manage = me.role === "owner" || person.role === "agent";
   const limited = person.role !== "owner";
   const used = person.devices.length;
+  const records = (await staffRecords()).get(id);
+  const top = (
+    <div className="top">
+      <Link href="/crm/staff" className="btn icon soft" aria-label={t.common.back}><Icon name="back" /></Link>
+      <h1>{person.full_name}</h1>
+    </div>
+  );
+
+  if (person.dismissed_at) {
+    const { records: r } = t.staff;
+    return (
+      <>
+        {top}
+        <div className="stack" style={{ maxWidth: 680, gap: 18 }}>
+          <Note icon="lock">
+            <p className="strong">{t.staff.closedOn(shortDate(person.dismissed_at, lang))}</p>
+            <p>{!records ? r.none : records.closed > 0 ? r.closed : r.open}</p>
+          </Note>
+          {records && (
+            <>
+              <h2>{r.title}</h2>
+              <p>{r.count(records.objects, records.owners, records.clients)}</p>
+              {manage && <RecordsForm lang={lang} id={id} closed={records.closed} agents={await activeStaff()} />}
+            </>
+          )}
+          {manage ? (
+            <Confirm open={t.staff.restore} ask={t.staff.restoreAsk} cancel={t.common.cancel}>
+              <Form action={restoreStaff.bind(null, id)} submit={t.staff.restore} />
+            </Confirm>
+          ) : <p className="muted">{t.staff.onlyOwnerDecides}</p>}
+        </div>
+      </>
+    );
+  }
 
   return (
     <>
-      <div className="top">
-        <Link href="/crm/staff" className="btn icon soft" aria-label={t.common.back}><Icon name="back" /></Link>
-        <h1>{person.full_name}</h1>
-      </div>
-      <p className="muted">{t.roles[person.role]}, <span className="num">{formatPhone(person.phone)}</span>{person.temporary && `. ${t.staff.temporary}`}</p>
+      {top}
+      <p className="muted">{t.roles[person.role]}, <span className="num">{formatPhone(person.phone)}</span>, {t.owners.objects(records?.objects ?? 0)}{person.temporary && `. ${t.staff.temporary}`}</p>
       <div className="two">
         <section className="stack" style={{ gap: 16 }}>
           <div className="row between wrap"><h2>{t.staff.devices}</h2>{limited && <span className="strong">{t.staff.slotsUsed(used, person.slots)}</span>}</div>
@@ -95,6 +130,11 @@ export default async function StaffCardPage({ params }: PageProps<"/crm/staff/[i
                   </Confirm>
                 )}
               </>
+            )}
+            {limited && (
+              <Confirm key="dismiss" open={t.staff.dismiss} tone="line wide" ask={t.staff.dismissAsk} cancel={t.common.cancel}>
+                <Form action={dismissStaff.bind(null, id)} submit={t.staff.dismiss} />
+              </Confirm>
             )}
           </aside>
         )}

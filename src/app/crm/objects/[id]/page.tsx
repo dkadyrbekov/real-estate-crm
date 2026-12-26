@@ -6,17 +6,20 @@ import { Avatar, Closed, Facts, Note, Private, Section } from "@/components/ui";
 import { Videos } from "@/components/videos";
 import { ObjectParams } from "@/components/object-params";
 import type { Dict } from "@/i18n";
+import type { Lang } from "@/i18n";
 import { currentLang, dict } from "@/i18n/server";
 import { isAdmin, requireStaff } from "@/lib/access";
 import { linkName, type Extra } from "@/lib/extras";
 import { money } from "@/lib/object";
-import { shortDate } from "@/lib/date";
-import { getObject, type Closed as ClosedData, type ObjectFull } from "@/lib/objects";
+import { shortDate, shortTime } from "@/lib/date";
+import { activeStaff } from "@/lib/staff";
+import { changeText, type Change } from "@/lib/history";
+import { getObject, historyOf, type Closed as ClosedData, type ObjectFull } from "@/lib/objects";
 import { formatPhone } from "@/lib/phone";
 import { photoUrl } from "@/lib/photo-url";
 import { shareLink } from "@/lib/share";
 import { siteUrl } from "@/lib/site-url";
-import { setShared } from "../actions";
+import { deleteObject, setAgent, setShared } from "../actions";
 import { statusText, summary, tagsOf } from "@/lib/object-text";
 import { BackLink } from "@/components/back-link";
 import { Gallery } from "@/components/gallery";
@@ -37,6 +40,8 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
   const date = (iso: string) => shortDate(iso, lang);
   const [added, changed] = [date(o.created_at), date(o.updated_at)];
   const tags = tagsOf(t, o);
+  const gone = o.agent.status === "dismissed";
+  const [history, agents] = await Promise.all([closed ? historyOf(o.id) : [], isAdmin(me) ? activeStaff() : []]);
   const head = (
     <div className="stack" style={{ gap: 4 }}>
       <p className="price" style={{ fontSize: 34 }}>{o.deal === "rent" ? t.object.perMonth(money(o.price)) : money(o.price)}</p>
@@ -65,10 +70,11 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
             </Section>
           )}
           {closed && <Section title={t.object.extras.papers}><Private label={closedTo}>{papers.length > 0 && <Papers t={t} object={o.id} items={papers} />}<div><Link className="btn line sm" href={`/crm/objects/${o.id}/edit#papers`}><Icon name="plus" />{t.object.form.photoAdd}</Link></div></Private></Section>}
+          {history.length > 0 && <Section title={t.object.history.title}><History t={t} lang={lang} o={o} me={me.id} rows={history} /></Section>}
         </div>
         <aside className="stack" style={{ gap: 18 }}>
           <div className="only-desk">{head}</div>
-          {o.is_shared && <Note icon="open" tone="ok"><p className="strong">{t.object.sharedTitle}</p><p>{t.object.sharedText(o.agent.full_name)}</p></Note>}
+          {o.is_shared && <Note icon="open" tone="ok"><p className="strong">{t.object.sharedTitle}</p><p>{gone ? t.object.sharedGone : t.object.sharedText(o.agent.full_name)}</p></Note>}
           {closed ? (
             <Private label={closedTo}><Secret t={t} o={o} closed={closed} /></Private>
           ) : (
@@ -78,10 +84,10 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
             <div className="stack" style={{ background: "var(--sky-soft)", padding: 16 }}>
               <div className="row">
                 <Avatar name={o.agent.full_name} size={44} />
-                <div><p className="strong">{t.object.leads(o.agent.full_name)}</p><p className="muted num">{formatPhone(o.agent.phone)}</p></div>
+                <div><p className="strong">{gone ? t.object.gone(o.agent.full_name) : t.object.leads(o.agent.full_name)}</p>{!gone && <p className="muted num">{formatPhone(o.agent.phone)}</p>}</div>
               </div>
-              {!closed && o.status === "active" && <p>{t.object.leadsHelp}</p>}
-              <a className="btn" href={`tel:${o.agent.phone}`}><Icon name="phone" />{t.object.call}</a>
+              {!closed && (gone || o.status === "active") && <p>{gone ? t.object.goneHelp : t.object.leadsHelp}</p>}
+              {!gone && <a className="btn" href={`tel:${o.agent.phone}`}><Icon name="phone" />{t.object.call}</a>}
             </div>
           )}
           {closed && <StatusSelect id={o.id} status={o.status} label={t.object.statusLabel} names={{ ...t.object.status, closed: t.object.status.closed[o.deal] }} />}
@@ -97,8 +103,46 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
               <Form action={setShared.bind(null, o.id, !o.is_shared)} submit={o.is_shared ? t.object.unshare : t.object.share} />
             </Confirm>
           )}
+          {isAdmin(me) && (
+            <>
+              <Confirm key={o.agent_id} open={t.object.manage.agent} ask={t.object.manage.agentAsk} cancel={t.common.cancel}>
+                <Form action={setAgent.bind(null, o.id)} submit={t.object.manage.agent}>
+                  <label className="f">
+                    <span>{t.object.manage.agentNew}</span>
+                    <select name="agent" required defaultValue="">
+                      <option value="" disabled>{t.staff.records.pick}</option>
+                      {agents.filter((a) => a.id !== o.agent_id).map((a) => <option key={a.id} value={a.id}>{a.full_name}</option>)}
+                    </select>
+                  </label>
+                </Form>
+              </Confirm>
+              <Confirm open={t.object.manage.remove} ask={t.object.manage.removeAsk} cancel={t.common.cancel}>
+                <Form action={deleteObject.bind(null, o.id)} submit={t.object.manage.remove} />
+              </Confirm>
+            </>
+          )}
         </aside>
       </div>
+    </>
+  );
+}
+
+/** Пять последних изменений, остальные по кнопке. */
+function History({ t, lang, o, me, rows }: { t: Dict; lang: Lang; o: ObjectFull; me: string; rows: Change[] }) {
+  const list = (part: Change[]) => (
+    <dl className="dl hist">
+      {part.map((h) => (
+        <div key={h.id}>
+          <dt>{changeText(t, o.deal, h)}{h.actor_name && <span className="muted small">{h.actor_id === me ? t.object.history.you : h.actor_name}</span>}</dt>
+          <dd>{shortTime(h.created_at, lang)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+  return (
+    <>
+      {list(rows.slice(0, 5))}
+      {rows.length > 5 && <details><summary className="btn line sm">{t.object.history.more(rows.length - 5)}</summary>{list(rows.slice(5))}</details>}
     </>
   );
 }

@@ -6,8 +6,9 @@ import { supabaseUser } from "./supabase";
 
 // Таблицы хозяев и клиентов закрыты: функции базы отдают только тех, кого сотруднику видно.
 
-const AGENT = "agent:profiles(id, full_name, phone)";
-export type Owner = Contact & { agent: Person };
+const AGENT = "agent:profiles(id, full_name, phone, status)";
+/** is_shared: запись уволенного агента, открытая всем. */
+export type Owner = Contact & { agent: Person; is_shared: boolean };
 export type OwnerRow = Owner & { sale: number; rent: number; all: number };
 export type ClientRow = Client & { agent: Person; fits: number };
 
@@ -68,11 +69,11 @@ export async function listClients(q: string, status: ClientStatus, limit: number
   };
 }
 
-export async function getClient(id: string): Promise<(Client & { agent: Person }) | null> {
+export async function getClient(id: string): Promise<(Client & { agent: Person; is_shared: boolean }) | null> {
   if (!isId(id)) return null;
   const { data, error } = await (await supabaseUser()).rpc("search_clients", {}).select(`*, ${AGENT}`).eq("id", id).maybeSingle();
   fail("Клиент", error);
-  return data as unknown as (Client & { agent: Person }) | null;
+  return data as unknown as (Client & { agent: Person; is_shared: boolean }) | null;
 }
 
 /** Подходящие активные объекты, свои и чужие, сначала новые. */

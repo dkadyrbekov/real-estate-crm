@@ -32,7 +32,7 @@ export default async function OwnerPage({ params }: PageProps<"/crm/owners/[id]"
         </div>
         <aside className="stack">
           {others.length > 0 && <Note icon="warn" tone="warn"><p className="strong">{t.object.form.ownerOther(others.join(", "))}</p><p>{t.owners.alsoText}</p></Note>}
-          <Private label={whoSees(t, me, rows.some((o) => o.is_shared))}>
+          <Private label={owner.is_shared ? t.people.sharedSees : whoSees(t, me, rows.some((o) => o.is_shared))}>
             <Facts rows={[
               [t.owners.main, <a key="1" className="num" href={`tel:${owner.phone}`}>{formatPhone(owner.phone)}</a>],
               [t.owners.second, owner.phone2 && <a key="2" className="num" href={`tel:${owner.phone2}`}>{formatPhone(owner.phone2)}</a>],
