@@ -1,6 +1,7 @@
 import "server-only";
 import { isAdmin, type Me } from "./access";
 import { applyFilters, ORDER, PERIODS, type Filters } from "./filters";
+import type { Extra } from "./extras";
 import type { Deal, Status } from "./object";
 import type { PhotoRef } from "./photo-url";
 import { supabaseUser } from "./supabase";
@@ -77,14 +78,22 @@ export async function listAgents(): Promise<{ id: string; full_name: string }[]>
   return data;
 }
 
+/** Видео, а если объект можно править, то и документы со ссылками. */
+export async function extrasOf(object: number): Promise<Extra[]> {
+  const { data, error } = await (await supabaseUser()).rpc("object_extras_of", { p_object: object });
+  if (error) throw new Error(`Файлы: ${error.code}`);
+  return data as Extra[];
+}
+
 /** Объект и, если его можно править, закрытые данные. null: нет такого. */
-export async function getObject(id: string): Promise<{ object: ObjectFull; closed: Closed | null } | null> {
+export async function getObject(id: string): Promise<{ object: ObjectFull; closed: Closed | null; extras: Extra[] } | null> {
   if (!/^\d{1,15}$/.test(id)) return null;
   const db = await supabaseUser();
-  const [open, closed] = await Promise.all([
+  const [open, closed, extras] = await Promise.all([
     db.from("objects").select(`*, ${WITH}`).eq("id", id).order("position", { referencedTable: "photos" }).maybeSingle(),
     db.rpc("object_closed", { p_ids: [Number(id)] }),
+    extrasOf(Number(id)),
   ]);
   if (open.error || closed.error) throw new Error(`Объект: ${(open.error ?? closed.error)!.code}`);
-  return open.data && { object: open.data as unknown as ObjectFull, closed: (closed.data as Closed[])[0] ?? null };
+  return open.data && { object: open.data as unknown as ObjectFull, closed: (closed.data as Closed[])[0] ?? null, extras };
 }

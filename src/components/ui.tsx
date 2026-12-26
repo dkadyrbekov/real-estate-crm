@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 
-export function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="sec"><h2>{title}</h2>{children}</section>;
+export function Section({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
+  return <section className="sec" id={id}><h2>{title}</h2>{children}</section>;
 }
 
 /** Данные, которые видят не все: штриховка и подпись, кто их видит. */

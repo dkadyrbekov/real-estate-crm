@@ -10,13 +10,15 @@ import { applyHeard, type Heard } from "@/lib/dictation";
 import { CHOICES, groups, leaks, LISTS, money, parseObject, REQUIRED, type ChoiceField, type Deal, type Field, type FieldErrors, type ListField, type TextField, type Values } from "@/lib/object";
 import { formatPhone, parsePhone } from "@/lib/phone";
 import type { PhotoRef } from "@/lib/photo-url";
+import type { Extra } from "@/lib/extras";
 import type { OwnerValues } from "@/lib/person";
 import { findOwner, saveObject, type FoundOwner } from "./actions";
 import { Dictation } from "./dictation";
+import { DocsEditor, fromExtra, linkItem, saveExtras, VideoEditor, type ExtraItem, type LinkDraft, type Stored } from "./extras-editor";
 import { fromSaved, PhotoEditor, savePhotos, type PhotoItem } from "./photo-editor";
 
 type Props = {
-  lang: Lang; id: number | null; initial: Values; photos: PhotoRef[];
+  lang: Lang; id: number | null; initial: Values; photos: PhotoRef[]; extras?: Extra[];
   /** Объект, которому принадлежат фото: он сам или тот, с которого копируем. */
   source?: number;
   copied?: boolean; shared?: boolean;
@@ -53,7 +55,7 @@ const USEFUL: Record<Deal, TextField[]> = {
 const OWNER = ["owner_first_name", "owner_last_name", "owner_phone2"] as const;
 const MONEY: TextField[] = ["price", "final_price", "deposit"];
 
-function Editor({ lang, id: savedId, initial, photos, source, copied, shared, agent, owners: known, draftKey, version, ready }: Props & { ready: boolean }) {
+function Editor({ lang, id: savedId, initial, photos, extras = [], source, copied, shared, agent, owners: known, draftKey, version, ready }: Props & { ready: boolean }) {
   const t = getDict(lang);
   const x = t.object;
   const router = useRouter();
@@ -62,6 +64,10 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
   const [v, setValues] = useState<Values>(draft ?? initial);
   const [id, setId] = useState(savedId);
   const [items, setItems] = useState<PhotoItem[]>(() => (source ? photos.map((p) => fromSaved(source, p)) : []));
+  const [files, setFiles] = useState<ExtraItem[]>(() => extras.map(fromExtra));
+  const [link, setLink] = useState<LinkDraft>();
+  /** Что уже лежит у объекта, с учётом неудачных попыток сохранить: отсюда видно, что человек убрал. */
+  const stored = useRef<{ photos: string[]; extras: Stored[] }>({ photos: source === savedId ? photos.map((p) => p.id) : [], extras });
   const [errors, setErrors] = useState<FieldErrors>({});
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState<string>();
@@ -160,6 +166,20 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
     setError(undefined);
     const check = parseObject(v);
     if (Object.keys(check.errors).length) return fail(x.err.check, check.errors);
+    // Ссылку ввели, но «Добавить» не нажали: добавляем сами или показываем, что в ней не так.
+    let list = files;
+    if (link?.url.trim()) {
+      const item = linkItem(link);
+      if (!item) {
+        setLink({ ...link, bad: true });
+        fail(x.err.check);
+        requestAnimationFrame(() => document.querySelector<HTMLElement>('form [name="link"]')?.focus());
+        return;
+      }
+      list = [...files, item];
+      setFiles(list);
+      setLink(undefined);
+    }
     setBusy(x.form.saving);
     try {
       // Enter в поле телефона: форма ещё не успела подставить хозяина.
@@ -168,11 +188,15 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
       // Дальше повторное нажатие правит этот же объект, а не создаёт второй.
       setId(saved.id);
       localStorage.removeItem(draftKey);
-      const original = source === saved.id ? photos.map((p) => p.id) : [];
-      const result = await savePhotos(saved.id, items, original, (n, all) => setBusy(x.form.uploading(n, all)));
+      const result = await savePhotos(saved.id, items, stored.current.photos, (n, all) => setBusy(x.form.uploading(n, all)));
       setItems(result.items);
+      stored.current.photos = [...new Set([...(result.error ? stored.current.photos : []), ...result.items.flatMap((i) => (i.saved && i.object === saved.id ? [i.saved.id] : []))])];
+      const more = await saveExtras(saved.id, list, stored.current.extras, (n, all, percent) => setBusy(x.extras.uploading(n, all, percent)));
+      setFiles(more.items);
+      stored.current.extras = more.stored;
       if (result.failed) return fail(x.form.photosFailed(result.failed));
-      if (result.error) return fail(result.error);
+      if (more.failed) return fail([x.extras.failed(more.failed), more.error].filter(Boolean).join(" "));
+      if (result.error !== undefined || more.error !== undefined) return fail(result.error || more.error || t.errors.failed);
       router.push(`/crm/objects/${saved.id}`);
     } catch {
       fail(t.errors.failed);
@@ -327,9 +351,9 @@ function Editor({ lang, id: savedId, initial, photos, source, copied, shared, ag
                 <div className="g2 one">{select("renovation")}{select("furniture")}</div>
                 {sale ? chips("features") : <><h3>{x.form.appliances}</h3>{chips("appliances")}<h3>{x.form.tenants}</h3>{chips("tenants")}</>}
               </Section>
-              <Section title={x.form.photos}><PhotoEditor items={items} onChange={setItems} t={t} /></Section>
+              <Section title={x.extras.media}><PhotoEditor items={items} onChange={setItems} t={t} /><VideoEditor items={files} onChange={setFiles} t={t} /></Section>
               <Section title={x.form.text}>{area("description", leaks(v.description))}</Section>
-              <Section title={x.form.note}><Private label={closedTo}>{area("note")}</Private></Section>
+              <Section id="papers" title={x.extras.papersAndNote}><Private label={closedTo}><DocsEditor items={files} onChange={setFiles} t={t} link={link} setLink={setLink} />{area("note")}</Private></Section>
             </div>
             <Summary t={t} missing={missing.map(label)} useful={[...useful.map(label), ...(items.length ? [] : [x.form.photos])]}>
               {error && <p className="err" role="alert">{error}</p>}

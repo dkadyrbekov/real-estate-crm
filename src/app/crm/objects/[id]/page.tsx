@@ -3,10 +3,12 @@ import { notFound } from "next/navigation";
 import { Confirm, Form } from "@/components/form";
 import { Icon } from "@/components/icons";
 import { Avatar, Closed, Facts, Note, Private, Section } from "@/components/ui";
+import { Videos } from "@/components/videos";
 import { ObjectParams } from "@/components/object-params";
 import type { Dict } from "@/i18n";
 import { currentLang, dict } from "@/i18n/server";
 import { isAdmin, requireStaff } from "@/lib/access";
+import { linkName, type Extra } from "@/lib/extras";
 import { money } from "@/lib/object";
 import { shortDate } from "@/lib/date";
 import { getObject, type Closed as ClosedData, type ObjectFull } from "@/lib/objects";
@@ -25,7 +27,10 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
   const t = await dict();
   const found = await getObject((await params).id);
   if (!found) notFound();
-  const { object: o, closed } = found;
+  const { object: o, closed, extras } = found;
+  const videos = extras.filter((x) => x.kind === "video");
+  const papers = extras.filter((x) => x.kind !== "video");
+  const closedTo = o.is_shared ? t.object.privateShared : o.agent_id === me.id && !isAdmin(me) ? t.object.private : t.object.privateAdmin;
   const mine = o.agent_id === me.id;
   const other = o.deal === "sale" ? "rent" : "sale";
   const [lang, site] = [await currentLang(), await siteUrl()];
@@ -51,6 +56,7 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
         <div className="stack omain" style={{ gap: 24 }}>
           <Gallery photos={o.photos.map((p) => ({ id: p.id, full: photoUrl(o.id, p.id), small: photoUrl(o.id, p.id, true) }))} alt={t.object.photo} empty={t.object.noPhoto} texts={t.object.gallery} />
           <div className="only-phone ohead">{head}</div>
+          {videos.length > 0 && <Section title={t.object.extras.videos}><Videos object={o.id} items={videos} label={t.object.extras.kind.video} /></Section>}
           <ObjectParams t={t} o={o} />
           {(o.description || tags.length > 0) && (
             <Section title={t.object.form.text}>
@@ -58,12 +64,13 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
               {tags.length > 0 && <ul className="tags">{tags.map((x) => <li key={x}>{x}</li>)}</ul>}
             </Section>
           )}
+          {closed && <Section title={t.object.extras.papers}><Private label={closedTo}>{papers.length > 0 && <Papers t={t} object={o.id} items={papers} />}<div><Link className="btn line sm" href={`/crm/objects/${o.id}/edit#papers`}><Icon name="plus" />{t.object.form.photoAdd}</Link></div></Private></Section>}
         </div>
         <aside className="stack" style={{ gap: 18 }}>
           <div className="only-desk">{head}</div>
           {o.is_shared && <Note icon="open" tone="ok"><p className="strong">{t.object.sharedTitle}</p><p>{t.object.sharedText(o.agent.full_name)}</p></Note>}
           {closed ? (
-            <Private label={o.is_shared ? t.object.privateShared : mine && !isAdmin(me) ? t.object.private : t.object.privateAdmin}><Secret t={t} o={o} closed={closed} /></Private>
+            <Private label={closedTo}><Secret t={t} o={o} closed={closed} /></Private>
           ) : (
             <Closed items={o.deal === "sale" ? t.object.hidden : t.object.hiddenRent} label={t.object.closedWord} />
           )}
@@ -93,6 +100,20 @@ export default async function ObjectPage({ params }: PageProps<"/crm/objects/[id
         </aside>
       </div>
     </>
+  );
+}
+
+function Papers({ t, object, items }: { t: Dict; object: number; items: Extra[] }) {
+  return (
+    <ul className="files stack" style={{ gap: 4 }}>
+      {items.map((x) => (
+        <li key={x.id}>
+          <a className="row" target="_blank" rel="noreferrer" href={x.url ?? `/crm/objects/${object}/files/${x.id}`}>
+            <Icon name={x.kind === "link" ? "link" : "doc"} /><span>{x.name ?? (x.url ? linkName(x.url) : t.object.extras.kind.document)}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 

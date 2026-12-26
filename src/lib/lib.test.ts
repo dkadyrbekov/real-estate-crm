@@ -3,6 +3,8 @@ import { deviceLabel } from "./device-label";
 import { applyHeard, type Heard } from "./dictation";
 import { SCHEMA } from "./dictation-prompt";
 import { parseClient, readNumber } from "./person";
+import { cleanLink, fileExt, linkName } from "./extras";
+import { stripLocation } from "./strip-location";
 import { countFilters, parseFilters, toQuery } from "./filters";
 import { emptyValues, groups, leaks, parseObject, toValues, type Values } from "./object";
 import { authEmail, formatPhone, parsePhone } from "./phone";
@@ -151,5 +153,33 @@ describe("диктовка", () => {
   });
   it("строгая схема OpenAI требует перечислить все поля", () => {
     expect(SCHEMA.required).toEqual(Object.keys(SCHEMA.properties));
+  });
+});
+
+describe("файлы и ссылки", () => {
+  it("узнаёт формат по имени и по типу", () => {
+    expect(fileExt("video", { name: "IMG_1.MOV", type: "" })).toBe("mov");
+    expect(fileExt("document", { name: "скан.JPEG", type: "image/jpeg" })).toBe("jpg");
+    expect(fileExt("document", { name: "договор", type: "application/pdf" })).toBe("pdf");
+    expect(fileExt("document", { name: "страница.html", type: "text/html" })).toBeNull();
+    expect(fileExt("video", { name: "constructor", type: "" })).toBeNull();
+  });
+  it("дополняет адрес и не пускает опасный", () => {
+    expect(cleanLink(" instagram.com/reel/1 ")).toBe("https://instagram.com/reel/1");
+    for (const url of ["javascript:alert(1)", "ролик", "", "https://", "data:text/html,x"]) expect(cleanLink(url), url).toBeNull();
+    expect(linkName("https://www.youtube.com/watch?v=1")).toBe("youtube.com");
+  });
+  it("стирает место съёмки из видео, а длину и изображение не трогает", async () => {
+    const box = (type: string, body: string) => {
+      const bytes = Buffer.alloc(8 + body.length);
+      bytes.writeUInt32BE(bytes.length);
+      bytes.write(type + body, 4, "latin1");
+      return bytes;
+    };
+    const source = Buffer.concat([box("ftyp", "qt  "), box("mdat", "+42.3417+069.5901/"), box("moov", "\xa9xyz+42.3417+069.5901+506.120/ tail"), Buffer.from("xyz")]);
+    const result = Buffer.from(await (await stripLocation(new Blob([source], { type: "video/mp4" }))).arrayBuffer()).toString("latin1");
+    expect(result).toHaveLength(source.length);
+    expect(result).toContain("mdat+42.3417+069.5901/");
+    expect(result).toContain("\xa9xyz+00.0000+000.0000+000.000/ tail");
   });
 });
