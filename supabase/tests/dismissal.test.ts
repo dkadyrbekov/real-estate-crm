@@ -54,7 +54,12 @@ describe("увольнение", () => {
     expect(await clients(other.db)).toEqual([]);
     expect((await closed(admin.db, gone.object))?.owner_phone).toBe(gone.ownerPhone);
 
+    await call(admin.db, "set_records_shared", { p_user: gone.id, p_shared: true });
     await call(admin.db, "restore_staff", { p_user: gone.id });
+    // Записи снова только его.
+    expect(await clients(other.db)).toEqual([]);
+    expect(await owners(other.db)).toEqual([]);
+    expect(await closed(other.db, gone.object)).toBeUndefined();
     expect(await refused(gone.db, "search_clients")).toBe(FORBIDDEN);
     const back = await enter(gone, "ноутбук");
     expect(back.result).toBe("ok");
@@ -129,6 +134,52 @@ describe("увольнение", () => {
   });
 });
 
+describe("передача рядом с правками", () => {
+  it("длинные заметки не обрезаются: передача отказывает и ничего не меняет", async () => {
+    const [gone, heir, admin] = [await agentWithRecords(), await user("agent"), await user("admin")];
+    const [owner] = await owners(gone.db, gone.ownerPhone);
+    const note = (letter: string, length: number) => ({ phone: gone.ownerPhone, first_name: "Марат", note: letter.repeat(length) });
+    await call(gone.db, "save_owner", { p_id: owner!.id, p_data: note("а", 6000) });
+    const kept = await call<number>(heir.db, "save_owner", { p_id: null, p_data: note("б", 6000) });
+    await call(admin.db, "dismiss_staff", { p_user: gone.id });
+    expect((await admin.db.rpc("transfer_records", { p_user: gone.id, p_to: heir.id })).error?.code).toBe("23514");
+    expect(await owners(admin.db, gone.ownerPhone)).toHaveLength(2);
+    await call(heir.db, "save_owner", { p_id: kept, p_data: note("б", 3000) });
+    await call(admin.db, "transfer_records", { p_user: gone.id, p_to: heir.id });
+    expect((await owners(heir.db, gone.ownerPhone))[0]?.note).toHaveLength(9001);
+  });
+
+  it("новый объект прежнего агента не цепляется к переданному хозяину", async () => {
+    const [from, to, admin] = [await user("agent"), await user("agent"), await user("admin")];
+    for (let i = 0; i < 5; i++) {
+      const phone = randomPhone();
+      const id = await object(from.db, { owner_phone: phone });
+      const [, next] = await Promise.all([call(admin.db, "set_object_agent", { p_id: id, p_to: to.id }), object(from.db, { owner_phone: phone })]);
+      const { data } = await server().from("object_private").select("owners(agent_id)").eq("object_id", next).single();
+      expect((data as unknown as { owners: { agent_id: string } }).owners.agent_id).toBe(from.id);
+    }
+  });
+
+  it("передача и правки общедоступных объектов не блокируют друг друга, а файлы считаются точно", async () => {
+    const [gone, other, heir, admin] = [await user("agent"), await user("agent"), await user("agent"), await user("admin")];
+    const phones = Array.from({ length: 8 }, randomPhone);
+    const ids = await Promise.all(phones.map((owner_phone) => object(gone.db, { owner_phone })));
+    await call(admin.db, "dismiss_staff", { p_user: gone.id });
+    await call(admin.db, "set_records_shared", { p_user: gone.id, p_shared: true });
+    const links = await Promise.all(Array.from({ length: 8 }, (_, i) => call<string>(other.db, "add_link", { p_object: ids[0], p_url: `https://example.com/${i}`, p_name: "" })));
+    await Promise.all(links.map((p_id) => call(other.db, "remove_extra", { p_id })));
+    const files = (await history(admin.db, ids[0]!)).filter((h) => h.event.startsWith("link_"));
+    expect(files.map((h) => h.data)).toEqual([{ count: 8 }, { count: 8 }]);
+
+    const edits = ids.map((id, i) => other.db.rpc("save_object", { p_id: id, p_data: { ...FLAT, owner_phone: i % 2 ? phones[i] : randomPhone() } }));
+    const [moved, ...saved] = await Promise.all([admin.db.rpc("transfer_records", { p_user: gone.id, p_to: heir.id }), ...edits]);
+    expect(moved.error).toBeNull();
+    // Успел до передачи или получил отказ, но не взаимную блокировку.
+    for (const { error } of saved) expect([undefined, FORBIDDEN]).toContain(error?.code);
+    expect((await call<Data[]>(admin.db, "staff_records")).find((r) => r.agent_id === gone.id)).toBeUndefined();
+  });
+});
+
 describe("один объект", () => {
   it("смена агента: хозяин с другими объектами копируется, без них переходит", async () => {
     const [from, to, admin] = [await agentWithRecords(), await user("agent"), await user("admin")];
@@ -155,7 +206,7 @@ describe("один объект", () => {
     await call(admin.db, "delete_object", { p_id: mine.object });
     expect((await admin.db.from("objects").select("id").eq("id", mine.object)).data).toEqual([]);
     expect(await owners(mine.db, mine.ownerPhone)).toHaveLength(1);
-    expect((await server().from("object_history").select("id").eq("object_id", mine.object)).data ?? []).toEqual([]);
+    expect(await server().from("object_history").select("id").eq("object_id", mine.object)).toMatchObject({ error: null, data: [] });
   });
 });
 

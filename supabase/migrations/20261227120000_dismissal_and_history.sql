@@ -4,6 +4,8 @@ alter table public.profiles add column dismissed_at timestamptz;
 -- Отдельный объект открывает set_object_shared. Хозяев и клиентов открывают только вместе со всеми записями уволенного.
 alter table public.owners add column is_shared boolean not null default false;
 alter table public.clients add column is_shared boolean not null default false;
+-- При слиянии двух записей одного хозяина заметки складываются. Не поместились: передача прерывается, а не обрезает.
+alter table public.owners drop constraint owners_note_check, add constraint owners_note_check check (char_length(note) <= 10000);
 
 -- Кто видит хозяев и клиентов: добавились открытые всем ------------------------
 
@@ -107,14 +109,13 @@ begin
 end
 $$;
 
-/** Возвращает вход с прежними местами и устройствами. Записи остаются такими, какими их оставил администратор. */
+/** Возвращает вход с прежними местами и устройствами. Записи снова только его: открытыми для всех они были из-за увольнения. */
 create function public.restore_staff(p_user uuid) returns void
 language plpgsql security definer set search_path = ''
 as $$
 begin
-  if not private.can_manage(p_user) then raise exception 'forbidden' using errcode = '42501'; end if;
-  update public.profiles set status = 'active', dismissed_at = null where id = p_user and status = 'dismissed';
-  if not found then raise exception 'forbidden' using errcode = '42501'; end if;
+  perform public.set_records_shared(p_user, false);
+  update public.profiles set status = 'active', dismissed_at = null where id = p_user;
 end
 $$;
 
@@ -139,14 +140,18 @@ begin
 end
 $$;
 
-/** Записи решают только у уволенного. Блокировка строки: его не вернут посреди передачи. */
+/**
+ * Записи решают только у уволенного. Блокировка: его не вернут посреди передачи.
+ * Объекты раньше хозяев, как в save_object, и no key: иначе передача и сохранение общедоступного объекта ждали бы друг друга.
+ */
 create function private.lock_dismissed(p_user uuid) returns void
 language plpgsql security definer set search_path = ''
 as $$
 begin
   if not private.can_manage(p_user) then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform 1 from public.profiles p where p.id = p_user and p.status = 'dismissed' for update;
+  perform 1 from public.profiles p where p.id = p_user and p.status = 'dismissed' for no key update;
   if not found then raise exception 'not_dismissed' using errcode = '22023'; end if;
+  perform 1 from public.objects o where o.agent_id = p_user order by o.id for update;
 end
 $$;
 
@@ -190,11 +195,17 @@ begin
         first_name = coalesce(t.first_name, w.first_name),
         last_name = coalesce(t.last_name, w.last_name),
         phone2 = coalesce(t.phone2, w.phone2),
-        note = left(concat_ws(E'\n', t.note,
-          case when (t.first_name <> w.first_name or t.last_name <> w.last_name) and strpos(coalesce(t.note, ''), concat_ws(' ', w.first_name, w.last_name)) = 0
-            then concat_ws(' ', w.first_name, w.last_name) end,
-          case when t.phone2 <> w.phone2 and strpos(coalesce(t.note, ''), w.phone2) = 0 then w.phone2 end,
-          case when strpos(coalesce(t.note, ''), w.note) = 0 or t.note is null then w.note end), 2000),
+        note = concat_ws(E'\n', t.note, (
+          select string_agg(l.line, E'\n' order by l.n)
+          from (values
+            (1, case when t.first_name <> w.first_name or t.last_name <> w.last_name then concat_ws(' ', w.first_name, w.last_name) end),
+            (2, case when t.phone2 <> w.phone2 then w.phone2 end),
+            (3, w.note)
+          ) l (n, line)
+          -- Повторная передача не дописывает то, что в заметке уже есть.
+          where strpos(E'\n' || coalesce(t.note, '') || E'\n', E'\n' || l.line || E'\n') = 0
+        )),
+        is_shared = false,
         updated_at = now()
       where b.id = t.id;
   end if;
@@ -273,6 +284,9 @@ as $$
 declare
   h public.object_history;
 begin
+  -- Объекта уже нет, когда его файлы удаляются вместе с ним. Блокировка: одновременные правки сложатся по очереди.
+  perform 1 from public.objects o where o.id = p_object for no key update;
+  if not found then return; end if;
   -- Подряд добавленные файлы и правки полей одного человека складываются в одну строку.
   if p_event = 'fields' or p_event ~ '_(added|removed)$' then
     select * into h from public.object_history b where b.object_id = p_object order by b.id desc limit 1;
@@ -284,10 +298,8 @@ begin
       return;
     end if;
   end if;
-  -- Объекта уже нет, когда его файлы удаляются вместе с ним.
   insert into public.object_history (object_id, actor_id, event, data)
-    select p_object, auth.uid(), p_event, case when p_event ~ '_(added|removed)$' then '{"count": 1}' else p_data end
-    where exists (select 1 from public.objects o where o.id = p_object);
+    values (p_object, auth.uid(), p_event, case when p_event ~ '_(added|removed)$' then '{"count": 1}' else p_data end);
 end
 $$;
 
@@ -375,3 +387,81 @@ revoke all on function public.dismiss_staff(uuid), public.restore_staff(uuid), p
 grant execute on function public.dismiss_staff(uuid), public.restore_staff(uuid), public.staff_records(), public.set_records_shared(uuid, boolean),
   public.transfer_records(uuid, uuid), public.set_object_agent(bigint, uuid), public.delete_object(bigint), public.object_history_of(bigint)
   to authenticated;
+
+-- save_object прежняя, добавлено for update: хозяин, которого в эту секунду передают другому агенту, не привяжется к объекту прежнего.
+create or replace function public.save_object(p_id bigint, p_data jsonb) returns bigint
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  o public.objects;
+  x public.object_private;
+  v_agent uuid := auth.uid();
+  v_owner bigint;
+  v_linked bigint;
+  v_phone text := p_data ->> 'owner_phone';
+begin
+  if p_id is null then
+    if not private.is_staff() then raise exception 'forbidden' using errcode = '42501'; end if;
+  else
+    select b.agent_id into v_agent from public.objects b where b.id = p_id for update;
+    if not found or not private.can_edit_object(p_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+    select b.owner_id into v_linked from public.object_private b where b.object_id = p_id;
+  end if;
+
+  -- Служебное из данных не берётся: номер, агента, общедоступность и статус меняют отдельно.
+  o := jsonb_populate_record(null::public.objects, p_data - array['id', 'agent_id', 'is_shared', 'status', 'created_at', 'updated_at', 'updated_by']);
+  x := jsonb_populate_record(null::public.object_private, p_data - array['object_id', 'owner_id']);
+
+  if v_phone is not null then
+    select w.id into v_owner from public.owners w where w.agent_id = v_agent and w.phone = v_phone for update;
+    if v_owner is null then
+      insert into public.owners (agent_id, phone, phone2, first_name, last_name)
+        values (v_agent, v_phone, p_data ->> 'owner_phone2', p_data ->> 'owner_first_name', p_data ->> 'owner_last_name')
+        on conflict (agent_id, phone) do update set updated_at = now()
+        returning id into v_owner;
+    else
+      -- Коллега, который правит общедоступный объект, не может подставить телефон и так открыть чужого хозяина.
+      if v_owner is distinct from v_linked and v_agent <> auth.uid() and not private.can_see_owner(v_owner) then
+        raise exception 'owner_hidden' using errcode = '42501';
+      end if;
+      -- Тот же хозяин у объекта: форма показывала его целиком, что в ней, то и верно.
+      -- Найден по телефону: в форме могло остаться имя прежнего хозяина, поэтому только дополняем пустое.
+      update public.owners w set
+        first_name = case when v_owner = v_linked then p_data ->> 'owner_first_name' else coalesce(w.first_name, p_data ->> 'owner_first_name') end,
+        last_name = case when v_owner = v_linked then p_data ->> 'owner_last_name' else coalesce(w.last_name, p_data ->> 'owner_last_name') end,
+        phone2 = case when v_owner = v_linked then p_data ->> 'owner_phone2' else coalesce(w.phone2, p_data ->> 'owner_phone2') end,
+        updated_at = now()
+        where w.id = v_owner;
+    end if;
+  end if;
+
+  if p_id is null then
+    insert into public.objects (agent_id, deal, kind, district, complex, street, landmark, rooms, floor, floors, area, kitchen_area,
+        year, ceiling, housing_class, building, renovation, furniture, bathroom, lift, exchange, features, appliances, tenants,
+        utilities, available_from, price, deposit, description, updated_by)
+      values (v_agent, o.deal, coalesce(o.kind, 'flat'), o.district, o.complex, o.street, o.landmark, o.rooms, o.floor, o.floors, o.area, o.kitchen_area,
+        o.year, o.ceiling, o.housing_class, o.building, o.renovation, o.furniture, o.bathroom, o.lift, o.exchange,
+        coalesce(o.features, '{}'), coalesce(o.appliances, '{}'), coalesce(o.tenants, '{}'),
+        o.utilities, o.available_from, o.price, o.deposit, o.description, auth.uid())
+      returning id into p_id;
+    insert into public.object_private (object_id, owner_id, house, entrance, flat, final_price, note)
+      values (p_id, v_owner, x.house, x.entrance, x.flat, x.final_price, x.note);
+  else
+    -- Продажа и аренда это разные записи, поэтому deal у готового объекта не меняется.
+    update public.objects b set
+        district = o.district, complex = o.complex, street = o.street, landmark = o.landmark, rooms = o.rooms,
+        floor = o.floor, floors = o.floors, area = o.area, kitchen_area = o.kitchen_area, year = o.year, ceiling = o.ceiling,
+        housing_class = o.housing_class, building = o.building, renovation = o.renovation, furniture = o.furniture,
+        bathroom = o.bathroom, lift = o.lift, exchange = o.exchange, features = coalesce(o.features, '{}'),
+        appliances = coalesce(o.appliances, '{}'), tenants = coalesce(o.tenants, '{}'), utilities = o.utilities,
+        available_from = o.available_from, price = o.price, deposit = o.deposit, description = o.description,
+        updated_at = now(), updated_by = auth.uid()
+      where b.id = p_id;
+    update public.object_private b set
+        owner_id = coalesce(v_owner, b.owner_id), house = x.house, entrance = x.entrance, flat = x.flat,
+        final_price = x.final_price, note = x.note
+      where b.object_id = p_id;
+  end if;
+  return p_id;
+end
+$$;
