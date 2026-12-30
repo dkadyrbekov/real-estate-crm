@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { ContactPicker } from "@/components/contact-picker";
 import { Icon } from "@/components/icons";
 import { Note, Private, Section } from "@/components/ui";
 import { getDict, type Dict, type Lang } from "@/i18n";
+import type { PickedContact } from "@/lib/contact";
 import { applyHeard, type Heard } from "@/lib/dictation";
 import { CHOICES, groups, leaks, LISTS, money, parseObject, REQUIRED, type ChoiceField, type Deal, type Field, type FieldErrors, type ListField, type TextField, type Values } from "@/lib/object";
 import { formatPhone, parsePhone } from "@/lib/phone";
@@ -152,6 +154,20 @@ function Editor({ lang, id: savedId, initial, photos, extras = [], source, copie
     // Сомнительное из прошлых записей остаётся отмеченным, пока его не поправят или не назовут заново.
     const older = (keys: Field[] = []) => keys.filter((key) => !fresh.includes(key));
     setSaid((now) => ({ texts: [...(now?.texts ?? []), text], filled: [...older(now?.filled), ...fresh], check: [...older(now?.check), ...check.filter(fromVoice)], empty: Object.keys(patch).length === 0 }));
+  }
+
+  /** Контакт заменяет хозяина целиком. Номер тот же: пустым и чужим именем записанное не затираем. */
+  async function pick(contact: PickedContact) {
+    const patch: Partial<Values> = { owner_phone: contact.phone, owner_phone2: contact.phone2, owner_first_name: contact.first_name, owner_last_name: contact.last_name };
+    const phone = parsePhone(contact.phone);
+    if (phone && phone === parsePhone(v.owner_phone)) for (const key of OWNER) if (!patch[key] || linked?.[key]) delete patch[key];
+    set(patch);
+    try {
+      await checkOwner(patch);
+      await checkSecond(patch.owner_phone2);
+    } catch {
+      // Связь пропала: заполненное остаётся, хозяина сверит сохранение.
+    }
   }
 
   function fail(message: string, fields: FieldErrors = {}) {
@@ -312,6 +328,7 @@ function Editor({ lang, id: savedId, initial, photos, extras = [], source, copie
               )}
               <Section title={x.form.owner}>
                 <Private label={closedTo}>
+                  <ContactPicker t={t} onPick={(contact) => void pick(contact)} />
                   <div className="g2 one">{input("owner_phone", { type: "tel", list: "owners", hint: known.length ? x.form.ownerPick : undefined, onBlur: () => void checkOwner() })}{input("owner_phone2", { type: "tel", onBlur: () => void checkSecond(), ...own("owner_phone2") })}{input("owner_first_name", own("owner_first_name"))}{input("owner_last_name", own("owner_last_name"))}</div>
                   <datalist id="owners">{known.map((o) => <option key={o.owner_phone} value={o.owner_phone}>{[o.owner_first_name, o.owner_last_name].filter(Boolean).join(" ")}</option>)}</datalist>
                 </Private>
